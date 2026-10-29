@@ -1,3 +1,5 @@
+> 当前优化方案与执行入口：[2026-10-30 可读性优化](usability-optimization-20261030.md)。以下保留历史计划。
+
 # 统一实施计划：五分钟暴兵、波次构筑与金币商店
 
 2026-10-14 当前Goal为[六关无尽升级](campaign-endless-upgrade-plan-v1.md)，完整[规格](../docs/campaign-endless-upgrade-spec-v1.md)与[逐项清单](campaign-endless-upgrade-todo-v1.md)。上一轮125a67c已完成；下文状态均保留为历史。本轮必须六关共用，不中间推送。

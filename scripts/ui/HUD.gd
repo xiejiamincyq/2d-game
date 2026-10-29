@@ -32,6 +32,12 @@ var collection_label: Label
 var collection_bar: ProgressBar
 var bottom_status_stack: VBoxContainer
 var layout_viewport_size := Vector2(1280, 720)
+var _last_kills := -1
+var _last_elapsed_second := -1
+var _charge_style_initialized := false
+var _last_charge_active := false
+var _last_charge_percent := -1
+var _grid_layout_pending := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -55,23 +61,28 @@ func _build_hud() -> void:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	grid_margin.add_child(grid)
+	grid.minimum_size_changed.connect(_queue_grid_layout)
 
 	var health_box := _make_card()
+	var health_row := HBoxContainer.new()
+	health_row.add_theme_constant_override("separation", 8)
 	health_value_label = _make_label("100 / 100")
 	health_bar = _make_bar(Color("f27a4b"))
 	shield_value_label = _make_label("护盾 0 / 60")
-	health_box.add_child(_make_title("机体状态"))
+	health_row.add_child(_make_label("生命"))
+	health_row.add_child(health_value_label)
+	health_row.add_child(shield_value_label)
+	health_box.add_child(health_row)
 	health_box.add_child(health_bar)
-	health_box.add_child(health_value_label)
-	health_box.add_child(shield_value_label)
+	health_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	grid.add_child(health_box.get_parent())
 
 	var progression_box := _make_card()
-	level_label = _make_title("等级  火力:1  机动:1  工程:1")
+	level_label = _make_title("火力:1  机动:1  工程:1")
 	coin_value_label = _make_label("金币 0")
 	progression_box.add_child(level_label)
 	progression_box.add_child(coin_value_label)
-	progression_box.add_child(_make_label("清场后免费升级"))
+	progression_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	grid.add_child(progression_box.get_parent())
 
 	var wave_box := _make_card()
@@ -79,29 +90,37 @@ func _build_hud() -> void:
 	stats_label = _make_label("击杀 0    用时 00:00")
 	wave_box.add_child(wave_label)
 	wave_box.add_child(stats_label)
+	wave_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	grid.add_child(wave_box.get_parent())
 
 	var controls_box := _make_card()
 	var audio_row := HBoxContainer.new()
+	audio_row.add_theme_constant_override("separation", 8)
 	bgm_toggle_button = Button.new()
 	bgm_toggle_button.text = "音乐"
 	bgm_toggle_button.toggle_mode = true
+	bgm_toggle_button.custom_minimum_size = Vector2(60, 44)
+	bgm_toggle_button.tooltip_text = "静音 / 恢复音乐"
 	bgm_toggle_button.toggled.connect(func(muted: bool) -> void: bgm_mute_changed.emit(muted))
 	audio_row.add_child(bgm_toggle_button)
 	bgm_volume_slider = HSlider.new()
 	bgm_volume_slider.min_value = 0.0
 	bgm_volume_slider.max_value = 100.0
 	bgm_volume_slider.value = 65.0
-	bgm_volume_slider.custom_minimum_size.x = 100.0
+	bgm_volume_slider.custom_minimum_size = Vector2(100, 16)
+	bgm_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bgm_volume_slider.tooltip_text = "音乐音量"
 	bgm_volume_slider.value_changed.connect(func(value: float) -> void: bgm_volume_changed.emit(value / 100.0))
-	audio_row.add_child(bgm_volume_slider)
 	pause_button = Button.new()
 	pause_button.text = "暂停"
-	pause_button.custom_minimum_size = Vector2(120, 44)
+	pause_button.tooltip_text = "空格 / Esc 暂停或继续"
+	pause_button.custom_minimum_size = Vector2(100, 44)
+	pause_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pause_button.focus_mode = Control.FOCUS_ALL
 	pause_button.pressed.connect(func() -> void: pause_requested.emit())
+	audio_row.add_child(pause_button)
 	controls_box.add_child(audio_row)
-	controls_box.add_child(pause_button)
+	controls_box.add_child(bgm_volume_slider)
 	grid.add_child(controls_box.get_parent())
 
 	combo_panel = PanelContainer.new()
@@ -195,7 +214,8 @@ func _update_bottom_status_inset() -> void:
 
 func _make_card() -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(210, 112)
+	panel.minimum_size_changed.connect(_queue_grid_layout)
+	panel.custom_minimum_size = Vector2(210, 80)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("f3eddc")
@@ -203,11 +223,13 @@ func _make_card() -> VBoxContainer:
 	style.set_border_width_all(3)
 	style.set_corner_radius_all(8)
 	style.set_content_margin_all(10)
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	style.shadow_color = Color("123b3b33")
 	style.shadow_size = 4
 	panel.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
+	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
 	return box
 
@@ -244,9 +266,20 @@ func _make_bar(color: Color) -> ProgressBar:
 
 func apply_viewport_size(viewport_size: Vector2) -> void:
 	layout_viewport_size = viewport_size
-	grid.columns = 2 if viewport_size.x < 900.0 else 4
-	for child in grid.get_children():
-		child.custom_minimum_size.x = 190.0 if grid.columns == 2 else 210.0
+	_refresh_grid_columns()
+
+func _queue_grid_layout() -> void:
+	if _grid_layout_pending:
+		return
+	_grid_layout_pending = true
+	_refresh_grid_columns.call_deferred()
+
+func _refresh_grid_columns() -> void:
+	_grid_layout_pending = false
+	var required_width := 28.0 + 3.0 * grid.get_theme_constant("h_separation")
+	for child: Control in grid.get_children():
+		required_width += child.get_combined_minimum_size().x
+	grid.columns = 2 if layout_viewport_size.x < maxf(900.0, required_width) else 4
 
 func get_required_size() -> Vector2:
 	var minimum := grid.get_combined_minimum_size() + Vector2(28, 24)
@@ -263,7 +296,7 @@ func set_shield(value: float, maximum: float) -> void:
 func set_progression_state(state: Dictionary) -> void:
 	var levels: Dictionary = state.get("family_levels", {})
 	coin_value_label.text = "金币 %d" % int(state.get("coins", 0))
-	level_label.text = "等级  火力:%d  机动:%d  工程:%d" % [
+	level_label.text = "火力:%d  机动:%d  工程:%d" % [
 		int(levels.get("ballistics", 1)),
 		int(levels.get("mobility", 1)),
 		int(levels.get("automation", 1)),
@@ -273,7 +306,12 @@ func set_wave(index: int, total: int, remaining: int) -> void:
 	wave_label.text = "遭遇 %d / %d    剩余 %d" % [index, total, remaining]
 
 func set_run_stats(kills: int, elapsed_seconds: float) -> void:
-	stats_label.text = "击杀 %d    用时 %02d:%02d" % [kills, int(elapsed_seconds) / 60, int(elapsed_seconds) % 60]
+	var whole_seconds := int(elapsed_seconds)
+	if kills == _last_kills and whole_seconds == _last_elapsed_second:
+		return
+	_last_kills = kills
+	_last_elapsed_second = whole_seconds
+	stats_label.text = "击杀 %d    用时 %02d:%02d" % [kills, whole_seconds / 60, whole_seconds % 60]
 
 func set_combo(count: int) -> void:
 	combo_panel.visible = count > 1
@@ -292,14 +330,20 @@ func set_overdrive(active: bool, remaining: float = 0.0) -> void:
 
 func set_overdrive_charge(value: float, active: bool) -> void:
 	var clamped_value := clampf(value, 0.0, 100.0)
-	var overdrive_color := Color("f27a4b") if active else Color("35b8ac")
+	var percent := int(round(clamped_value))
+	var state_changed := not _charge_style_initialized or active != _last_charge_active
+	# Preserve continuous bar motion; only the integer caption is quantized.
 	overdrive_bar.value = clamped_value
-	_set_bar_fill_color(overdrive_bar, overdrive_color)
-	overdrive_label.text = "超载运行" if active else "超载 %d%%" % int(round(clamped_value))
-	overdrive_label.add_theme_color_override("font_color", Color("123b3b"))
-	var panel_style := overdrive_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	if panel_style != null:
-		panel_style.border_color = Color("8f3b22") if active else Color("123b3b")
+	if state_changed or percent != _last_charge_percent:
+		overdrive_label.text = "超载运行" if active else "超载 %d%%" % percent
+	if state_changed:
+		_set_bar_fill_color(overdrive_bar, Color("f27a4b") if active else Color("35b8ac"))
+		var panel_style := overdrive_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if panel_style != null:
+			panel_style.border_color = Color("8f3b22") if active else Color("123b3b")
+	_charge_style_initialized = true
+	_last_charge_active = active
+	_last_charge_percent = percent
 
 func _set_bar_fill_color(bar: ProgressBar, color: Color) -> void:
 	var fill := bar.get_theme_stylebox("fill") as StyleBoxFlat

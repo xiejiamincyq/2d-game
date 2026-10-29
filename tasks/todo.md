@@ -1,3 +1,5 @@
+> 当前执行清单：[2026-10-30 可读性优化](usability-optimization-20261030.md)；当前状态与候选见 [本轮结果](../docs/usability-optimization-20261030.md)。以下旧状态仅用于历史追溯。
+
 # 五分钟暴兵：执行清单
 
 2026-10-15：六关无尽本轮实现与自动验收完成，见[逐需求终审](../docs/campaign-endless-final-audit-v1.md)。下方状态全部为历史；Git交付以本次最终回复为准，未公开发布。

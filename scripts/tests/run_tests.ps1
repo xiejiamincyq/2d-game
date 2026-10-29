@@ -38,6 +38,7 @@ if ($importExitCode -ne 0 -or $importOutput -match $forbidden) {
 Write-Host "RESOURCE IMPORT PASS" -ForegroundColor Green
 
 $gameplayTests = @(
+    "HUDUsabilityTest",
     "BossPhaseShutdownTest",
     "BossFairnessFirstSecondTest",
     "BossFairnessThirdFifthTest",
@@ -480,7 +481,7 @@ foreach ($test in $tests) {
         elseif ($test -in @("NurseryMovementTest", "FoundryMovementTest", "SaltMovementTest", "ArchiveMovementTest", "ArchiveSporePhysicsTest", "SaltTidalPhysicsTest", "FoundryHeatPhysicsTest", "SaltEncounterRuntimeTest", "FoundryEncounterRuntimeTest", "FurnaceForemanPhysicsTest", "FurnaceForemanDodgeTest", "TideShellPhysicsTest", "TideShellDodgeTest")) { 6000 }
         elseif ($test -in @("ChapterSplitClearanceTest", "SplittingMoteOwnerExitTest", "CapsuleBirthContextTest", "ArchiveEncounterTest", "NurseryEncounterTest", "NurseryChapterTest", "NurseryProjectileDropTest", "CampaignChapterLaunchTest", "SaltEncounterTest", "FoundryChapterTest", "FoundryChapterLaunchTest", "SaltChapterTest", "SaltChapterLaunchTest")) { 1800 }
         elseif ($test -in @("DashTest", "ScrapperAttackTest", "EnemyFlockTest", "EnemyFlockPolicyTest", "EnemyNeighborGridTest", "FlankingCrabMotionTest", "SplittingMoteLifecycleTest", "CapsulePlantHazardTest", "CapsulePlanterLifecycleTest", "EchoRingAttackTest", "EchoSentinelClockTest", "ShadeAmbushAttackTest", "CirclingShadeClockTest", "EliteHybridAttackTest", "RiftEliteIntegrationTest", "RiftShardPhysicsTest", "RiftEliteClockTest", "SpaceCutAttackTest", "SpaceCutterClockTest")) { 1800 }
-        elseif ($test -in @("PortalRuntimeClockTest", "BossRuntimeClockTest", "CombatStatusLayoutTest", "EnemyWorldStatusTest")) { 600 }
+        elseif ($test -in @("PortalRuntimeClockTest", "BossRuntimeClockTest", "CombatStatusLayoutTest", "EnemyWorldStatusTest", "HUDUsabilityTest")) { 600 }
         else { 120 }
     if ($test -match '^CampaignFirstBossSeedEmissionRegression_(30|60|120)Hz$') {
         $scriptTest = "CampaignFirstBossSeedEmissionRegression"

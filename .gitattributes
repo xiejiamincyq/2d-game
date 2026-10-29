@@ -12,3 +12,6 @@ export_presets.cfg -text
 # Evidence JSON/SVG keeps its original bytes, including any historical CRLF.
 *.json -text
 *.svg -text
+# This reviewed checkpoint is hashed verbatim by NativeRigCheckpoint.
+# Preserve its committed LF bytes on Windows fresh checkouts too.
+docs/art/native-character-roster-review-v1.md -text

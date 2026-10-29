@@ -21,7 +21,7 @@ func _initialize() -> void:
 	if not _assert_true(ui.get("wave_banner") != null, "GameUI did not instantiate the wave banner"):
 		return
 	ui.set_progression_state({"coins": 91, "family_levels": {"ballistics": 2, "mobility": 1, "automation": 3}})
-	if not _assert_true(ui.hud.level_label.text == "等级  火力:2  机动:1  工程:3" and ui.hud.coin_value_label.text == "金币 91", "HUD did not display the three family levels"):
+	if not _assert_true(ui.hud.level_label.text == "火力:2  机动:1  工程:3" and ui.hud.coin_value_label.text == "金币 91", "HUD did not display the three family levels"):
 		return
 
 	var offers: Array[Dictionary] = []

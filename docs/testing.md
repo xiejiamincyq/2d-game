@@ -2,6 +2,8 @@
 
 ## 标准命令
 
+2026-10-30 可读性优化新增 `HUDUsabilityTest`：真实章节主题下三尺寸的卡片高度、长数值自适应/恢复、健康与护盾布局、整秒/击杀即时刷新、超载切换及六关介绍。可传一个全新 `res://build/diagnostics/...` 路径，在非 headless 引擎中保存同状态截图；组件画面不替代真实六关同包战斗验证。`scripts/art/MeasureHUDRefresh.gd` 接收全新报告路径，仅测孤立 HUD 重复更新成本，不是整局 FPS。
+
 从项目根目录运行完整测试（Godot 玩法/美术套件 + Python 管线套件）：
 
 ```powershell
