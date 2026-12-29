@@ -38,8 +38,4 @@ func update_player_occlusion(player_position: Vector2, active: bool, delta: floa
 	art.modulate.a = move_toward(art.modulate.a, 0.32 if covered else 1, maxf(delta, 0) * 5)
 
 func _draw() -> void:
-	var footprint := Rect2(Vector2(-obstacle_size.x * 0.5, -obstacle_size.y), obstacle_size)
-	draw_rect(footprint, Color("6b6c50"))
-	draw_rect(footprint, INK, false, 4)
-	# Always visible front contact edge, exactly on the collider, not a tall sprite.
-	draw_line(Vector2(-obstacle_size.x * 0.5, -2), Vector2(obstacle_size.x * 0.5, -2), Color("ac9871"), 4)
+	preload("res://scripts/world/B1WorldArt.gd").base(self,obstacle_size)

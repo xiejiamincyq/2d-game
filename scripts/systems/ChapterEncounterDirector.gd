@@ -240,8 +240,13 @@ func finish_reward() -> bool:
 		_prepare_boss()
 	return true
 
-func choose_route(choice: StringName) -> bool:
-	if state != State.ROUTE or choice not in [&"supply", &"risk"]:
+func choose_route(choice: StringName, family := "") -> bool:
+	if state != State.ROUTE or choice not in [&"supply", &"workshop", &"risk"]:
+		return false
+	if choice == &"workshop":
+		if not _can_prepare_reward(true) or not growth.can_calibrate(family):
+			return false
+	elif not family.is_empty():
 		return false
 	route = choice
 	# Latch before currency/health signals publish to synchronous UI listeners.
@@ -249,6 +254,9 @@ func choose_route(choice: StringName) -> bool:
 	if choice == &"supply":
 		growth.add_coins(SUPPLY_COINS)
 		player.heal(SUPPLY_HEAL)
+		_prepare_boss()
+	elif choice == &"workshop":
+		growth.calibrate(family)
 		_prepare_boss()
 	else:
 		_prepare_encounter(2)

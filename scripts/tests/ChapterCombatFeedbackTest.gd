@@ -80,15 +80,20 @@ func _kills_and_hud() -> void:
 	hud.update_threats(1, [], chapter.projectiles, chapter.player)
 	check(status.modulate.a < 0.4, "hostile projectile reveals its position")
 	shot.free()
-	for i in 12:
+	# Seed 521 has at least fourteen pursuers. Verify the weighted boundary
+	# on real deaths without depending on the randomized portal order.
+	actors.sort_custom(func(a: Node, b: Node) -> bool: return a.kind < b.kind)
+	for i in 14:
 		actors[i].take_damage(1e9, &"fixture")
-	check(chapter.kills == 12 and chapter.combo == 12 and chapter.overdrive_active and chapter.player.overdrive_active, "natural threshold on real deaths")
+	check(chapter.kills == 14 and chapter.overdrive_charge == 98 and not chapter.overdrive_active, "14 pursuers give exactly 98")
+	actors[14].take_damage(1e9, &"fixture")
+	check(chapter.kills == 15 and chapter.combo == 15 and chapter.overdrive_active and chapter.player.overdrive_active, "natural threshold on real deaths")
 	await _settle()
-	check(hud.combo_label.text == "连杀 x12" and hud.overdrive_detail.text.contains("2.9s") and hud.overdrive_detail.text.contains("无敌") and hud.overdrive_detail.is_visible_in_tree(), "twelve-kill message cannot overwrite boost")
+	check(hud.combo_label.text == "连杀 x15" and hud.overdrive_detail.text.contains("2.9s") and hud.overdrive_detail.text.contains("无敌") and hud.overdrive_detail.is_visible_in_tree(), "fifteen-kill message cannot overwrite boost")
 	check(not hud.combo_panel.get_global_rect().intersects(hud.overdrive_panel.get_global_rect()) and hud.combo_panel.get_global_rect().position.y > view.size.y * 0.7, "readable bottom row")
 	chapter._process(0.5)
 	check(is_equal_approx(chapter.overdrive_charge, 83.0) and hud.overdrive_detail.text.contains("2.4s"), "timer follows real combat clock")
-	for i in range(12, actors.size()):
+	for i in range(15, actors.size()):
 		actors[i].take_damage(1e9, &"fixture")
 	await _settle()
 	director._process(0.0)

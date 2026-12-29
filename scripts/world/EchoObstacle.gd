@@ -25,5 +25,4 @@ func update_player_occlusion(player_position: Vector2,active: bool,delta: float)
 	var covered := active and local.y<0 and occlusion_rect.intersects(Rect2(local-Vector2(42,42),Vector2(84,84)))
 	art.modulate.a = move_toward(art.modulate.a,0.32 if covered else 1,maxf(0,delta)*5)
 func _draw() -> void:
-	var base := Rect2(Vector2(-obstacle_size.x/2,-obstacle_size.y),obstacle_size)
-	draw_rect(base,Color("65616f")); draw_rect(base,Color("292435"),false,4)
+	preload("res://scripts/world/B1WorldArt.gd").base(self,obstacle_size)

@@ -180,6 +180,11 @@ func _physics_process(delta: float) -> void:
 	_update_boss_motion(delta)
 
 func get_combat_movement_direction(player: Node2D) -> Vector2:
+	return _combat_band(player, KEEP_DISTANCE_MIN, KEEP_DISTANCE_MAX, 0.35)
+
+# Only reached between actions. The camera return, wall avoidance, slow and
+# motion lock remain shared even when a chapter changes its preferred range.
+func _combat_band(player: Node2D, inner: float, outer: float, strafe: float) -> Vector2:
 	var safe_rect := get_combat_safe_rect()
 	if safe_rect.size != Vector2.ZERO and not safe_rect.has_point(global_position):
 		var return_target := global_position.clamp(safe_rect.position, safe_rect.end - Vector2(0.001, 0.001))
@@ -191,11 +196,11 @@ func get_combat_movement_direction(player: Node2D) -> Vector2:
 	if distance <= 0.01:
 		return Vector2.RIGHT
 	var toward_player := to_player / distance
-	if distance < KEEP_DISTANCE_MIN:
+	if distance < inner:
 		return _apply_arena_navigation(-toward_player, global_position - toward_player * 240.0, false)
-	if distance > KEEP_DISTANCE_MAX:
+	if distance > outer:
 		return _apply_arena_navigation(toward_player, player.global_position)
-	var orbit := toward_player.orthogonal() * 0.35
+	var orbit := toward_player.orthogonal() * strafe
 	return _apply_arena_navigation(orbit, global_position + orbit.normalized() * 240.0, false)
 
 func set_arena_navigation(navigation: Node) -> void:

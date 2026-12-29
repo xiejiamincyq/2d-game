@@ -17,6 +17,20 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	# Inspect the mounted pack directly. Localised exporter logs can lose path prefixes.
+	var pack_root := DirAccess.open("res://")
+	pack_root.include_hidden = true
+	for directory in pack_root.get_directories():
+		check(directory in [".godot", "assets", "scenes", "scripts", "themes"], "unexpected PCK directory: " + directory)
+	for file in pack_root.get_files():
+		check(file == "project.binary", "unexpected PCK root file: " + file)
+	for directory in ["scripts/tests", "scripts/art", "assets/art/source", "scenes/art/technical"]:
+		check(not DirAccess.dir_exists_absolute("res://" + directory), "authoring folder in package: " + directory)
+	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/Main.tscn", "journey main scene")
+	var version := str(ProjectSettings.get_setting("application/config/version"))
+	check(version.begins_with("B1-Journey.") and version.get_slice(".", 1).to_int() >= 2, "baseline version")
+	for file in ["campaign/ChapterRun", "ui/ChapterRunUI", "ui/JourneyRouteMap", "ui/JourneyBuildTree", "ui/B1ShopIcons", "effects/B1BossCrests", "world/B1FloorMaterials", "systems/JourneyOverdrive"]:
+		check(ResourceLoader.exists("res://scripts/" + file + ".gd"), "missing journey module " + file)
 	for path in ["scripts/tests/fixtures/LegacyWaveMain.gd", "scripts/tests/fixtures/LegacyWaveDirector.gd", "scripts/tests/fixtures/LegacyRunSnapshotStore.gd", "scripts/tests/fixtures/LegacyCampaignStartScreen.gd", "scripts/tests/fixtures/LegacyGameUI.gd", "scripts/tests/CampaignLegacyRetirementTest.gd", "scripts/art/VerifyEndlessPackedResources.gd", "scripts/systems/WaveDirector.gd", "scripts/systems/RunSnapshotStore.gd"]:
 		check(not ResourceLoader.exists("res://"+path), "excluded or retired resource present: "+path)
 	for path in ["docs/campaign-endless-upgrade-spec-v1.md", "assets/audio/overdrive_bone_breaking.mp3"]:

@@ -1,18 +1,32 @@
 extends Control
 
+const Pixel = preload("res://scripts/ui/PixelUI.gd")
+
+var _portrait: Texture2D
+var _label: Label
 var direction := Vector2.UP
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
 	size = Vector2(96, 36)
-	var text := Label.new()
-	text.text = "BOSS"
-	text.position = Vector2(34, 5)
-	text.add_theme_font_size_override("font_size", 16)
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(text)
+	texture_filter = TEXTURE_FILTER_NEAREST
+	_label = Label.new()
+	_label.text = "BOSS"
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.add_theme_color_override("font_color", Pixel.CREAM)
+	add_child(_label)
+	set_portrait(null)
 	hide()
+
+func set_portrait(texture: Texture2D) -> void:
+	_portrait = texture
+	_label.position = Vector2(28, 1)
+	_label.size = Vector2(36 if texture != null else 62, 34)
+	_label.add_theme_font_size_override("font_size", 13 if texture != null else 16)
+	queue_redraw()
 
 ## All geometry is viewport pixels. Optional actor reserve preserves two-arg use.
 func show_direction(safe_rect: Rect2, target: Vector2, actor_rect: Rect2 = Rect2()) -> void:
@@ -54,10 +68,21 @@ func _clear_edge_center(available: Rect2, preferred: Vector2, actor_rect: Rect2)
 	return best
 
 func _draw() -> void:
-	draw_style_box(get_theme_stylebox("panel", "PanelContainer"), Rect2(Vector2.ZERO, size))
-	var center := Vector2(18, 18)
-	var side := direction.orthogonal()
-	var triangle := PackedVector2Array([center + direction * 11, center - direction * 7 + side * 7, center - direction * 7 - side * 7])
-	draw_colored_polygon(triangle, Color("f47e65"))
-	triangle.append(triangle[0])
-	draw_polyline(triangle, Color("254b45"), 2.0, true)
+	# Stay within the existing edge slot. Rasterise the actual direction
+	# after camera/actor exclusion, including diagonal and corner slots.
+	draw_rect(Rect2(0, 2, 96, 32), Pixel.DARK)
+	draw_rect(Rect2(2, 0, 92, 36), Pixel.DARK)
+	draw_rect(Rect2(3, 3, 90, 30), Pixel.PLUM)
+	draw_rect(Rect2(3, 3, 90, 2), Pixel.RED)
+	draw_rect(Rect2(3, 31, 90, 2), Pixel.TRACK)
+	if _portrait:
+		draw_texture_rect(_portrait, Rect2(62, 2, 32, 32), false)
+	for y in range(-6, 7):
+		for x in range(-6, 7):
+			var cell := Vector2(x, y)
+			var advance := cell.dot(direction)
+			var side := absf(cell.cross(direction))
+			var head := advance >= -1 and advance + side <= 5.6
+			var shaft := advance >= -4.8 and advance < 0 and side <= 1.6
+			if head or shaft:
+				draw_rect(Rect2(Vector2(15, 17) + cell * 2, Vector2(2, 2)), Pixel.CREAM if advance > 2 else Pixel.GOLD)

@@ -256,6 +256,8 @@ func set_wave(index: int, total: int, remaining: int) -> void:
 
 func show_boss_health(_boss: Node, display_name: String, maximum_health: float) -> void:
 	boss_health_bar.show_boss(display_name, maximum_health)
+	boss_health_bar.bind_actor(_boss)
+	boss_direction_indicator.set_portrait(boss_health_bar.portrait)
 
 func set_boss_health(current: float, maximum: float, phase: int) -> void:
 	boss_health_bar.set_boss_health(current, maximum, phase)

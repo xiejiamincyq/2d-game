@@ -50,6 +50,11 @@ $gameplayTests = @(
     "B1PlayerFeedbackTest",
     "B1EnemyMotionTest",
     "B1BossSkinTest",
+    "B1BossPresentationTest",
+    "JourneyBossTacticsTest",
+    "B1ShopPresentationTest",
+    "B1WorldArtTest",
+    "JourneyOverdriveTest",
     "VineSeedCancellationTest",
     "VineRootReentryTest",
     "BossReleasePreviewTest",
@@ -515,6 +520,10 @@ foreach ($test in $tests) {
         $fixedStepArguments = "--fixed-fps $physicsHz"
         $userArguments = "-- --ticks=$physicsHz"
         $frameBudget = 3000
+    }
+    if ($test -in @("JourneyOverdriveTest", "JourneyBossTacticsTest", "B1ShopPresentationTest", "B1WorldArtTest", "B1BossPresentationTest")) {
+        $frameBudget = 3000
+        $fixedStepArguments = "--max-fps 120"
     }
     if ($test -in @("CampaignFieldGuideTest", "CampaignRecoveryMenuTest", "CampaignCloseFailureTest", "CampaignBossCloseTest", "CampaignSettlementSlotsTest", "CampaignSettlementExhaustionTest",
                     "ChapterDecisionTest", "ChapterBriefingFlowTest", "ChapterCombatFeedbackTest", "NurseryReinforcementTest", "BossEntranceIndicatorTest", "ChapterBurnFlashTest", "ChapterRewardRetryTest", "ChapterBuildGuideTest")) {

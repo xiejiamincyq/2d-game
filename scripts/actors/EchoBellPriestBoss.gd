@@ -43,11 +43,9 @@ func should_show_attack_marker() -> bool:
 func get_attack_marker_top() -> float:
 	return to_local(boss_visual.skeleton.get_node(SOCKETS[&"crown"]).global_position).y-20 if boss_visual!=null else -126
 func get_combat_movement_direction(player: Node2D) -> Vector2:
-	var safe_rect := get_combat_safe_rect()
-	if safe_rect.size!=Vector2.ZERO and not safe_rect.has_point(global_position):
+	if attack_director == null:
 		return super.get_combat_movement_direction(player)
-	var offset := player.global_position-global_position; var distance := offset.length()
-	if distance>155: return _apply_arena_navigation(offset.normalized(),player.global_position)
-	if distance<95: return _apply_arena_navigation(-offset.normalized(),global_position-offset.normalized()*120,false)
-	var orbit := offset.normalized().orthogonal()*0.35
-	return _apply_arena_navigation(orbit,global_position+orbit.normalized()*120,false)
+	match attack_director.next_action_index:
+		0: return _combat_band(player, 96.0, 135.0, 0.4)
+		1: return _combat_band(player, 175.0, 223.0, -0.55)
+		_: return _combat_band(player, 119.0, 175.0, 0.7)

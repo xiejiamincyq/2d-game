@@ -4,9 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**废土清剿协议 (Wasteland Protocol)** is a Windows 2D action roguelite built with **Godot 4.7 stable**. Six regions form a repeating journey. Each region includes two encounters, a supply or risk decision, a final preparation shop and a Boss. Death resets the local build. Journey coins and confirmed ordinary ability ranks carry over. Actors use native 2D skeletons with procedural feedback. The main scene is `scenes/Main.tscn`.
+**废土清剿协议 (Wasteland Protocol)** is a Windows 2D action roguelite built with **Godot 4.7 stable**. Six regions form a repeating journey. Each region includes two encounters, a fork offering supply, a specialization workshop or an extra risk encounter, a final preparation shop and a Boss. Death resets the local build. Journey coins and confirmed ordinary ability ranks carry over. B1 pixel layers use native 2D motion clocks and attack sockets. The main scene is `scenes/Main.tscn`.
 
 Game design, plans, and most docs are written in **Chinese**. Code identifiers, signal names, and comments are in English.
+
+## Current baseline
+
+Use the latest `origin/codex/b1-journey` or its descendants and check `scripts/tests/check_journey_baseline.ps1` before edits and exports. `B1-Journey.2` is visible on the title screen and window. Older wave branches put combat in Main. Port their mechanics through ChapterRun and exercise the chapter entry in the exported PCK. The [local delivery instructions](docs/journey-b1.md) cover both launch paths and byte verification.
 
 ## Common Commands
 
@@ -64,7 +68,7 @@ When adding a Godot suite, register it in `$gameplayTests` or `$artTests` in `sc
 
 ## Plan Status
 
-The active source line is documented in `README.md`, `docs/journey-20261213.md` and `docs/release/current-readiness.md`. August wave plans describe historical builds. Human playthroughs, minimum hardware and publication decisions have independent acceptance criteria.
+The active source line is documented in `README.md`, `docs/journey-b1.md` and `docs/release/current-readiness.md`. August wave plans describe historical builds. Human playthroughs, minimum hardware and publication decisions have independent acceptance criteria.
 
 High-conflict files include Player, ChapterRun, ChapterRunUI, UpgradeSystem, the journey scripts and the strict runner. Keep parallel working copies isolated.
 

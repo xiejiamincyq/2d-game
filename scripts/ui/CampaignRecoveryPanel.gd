@@ -4,6 +4,7 @@ extends PanelContainer
 signal recheck_requested
 signal confirmation_requested(id: String)
 
+const Pixel = preload("res://scripts/ui/PixelUI.gd")
 var toolbar: HBoxContainer
 var reason: Label
 var preview: Label
@@ -13,6 +14,7 @@ var confirm: Button
 var _source := ""
 
 func _ready() -> void:
+	add_theme_stylebox_override("panel", Pixel.frame(Pixel.GOLD, Pixel.INK, 14))
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_SHRINK_BEGIN
 	var column := VBoxContainer.new()
@@ -24,6 +26,7 @@ func _ready() -> void:
 	space.size_flags_horizontal = SIZE_EXPAND_FILL
 	toolbar.add_child(space)
 	recheck = _button(toolbar, "重新检查")
+	recheck.icon = Pixel.glyph("shield", Pixel.CYAN, 2)
 	recheck.pressed.connect(func() -> void:
 		if is_visible_in_tree():
 			recheck_requested.emit()
@@ -33,6 +36,7 @@ func _ready() -> void:
 	preview = _label(column, 21)
 	instructions = _label(column, 17)
 	confirm = _button(column, "")
+	confirm.icon = Pixel.glyph("seed", Pixel.LIME, 2)
 	confirm.pressed.connect(_confirm)
 
 func _label(parent: Container, font_size: int) -> Label:

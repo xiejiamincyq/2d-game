@@ -35,6 +35,14 @@ func get_safe_brood_origin() -> Vector2:
 	if boss_visual==null: return global_position
 	var at: Vector2 = boss_visual.get_node("Facing/Skeleton2D/Torso/SporeSatchel/ColonyOrigin").global_position
 	return OriginSafety.resolve(self,at,16)
+func get_combat_movement_direction(player: Node2D) -> Vector2:
+	if attack_director == null:
+		return super.get_combat_movement_direction(player)
+	# Circle in opposite directions before page and seal. The cast still
+	# freezes at its own warning origin.
+	var turn := -0.78 if attack_director.next_primary == &"seal" else 0.58
+	return _combat_band(player, 235.0, 336.0, turn)
+
 func _update_visual_facing(player_position: Vector2) -> void:
 	if boss_visual!=null:
 		var at: Vector2 = global_position+attack_director.locked_direction*100 if attack_director.is_attacking() else player_position

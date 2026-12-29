@@ -23,7 +23,7 @@ var campaign_session: RefCounted
 
 func _ready() -> void:
 	process_mode=PROCESS_MODE_ALWAYS
-	get_window().title = "废土清剿协议 · 六章无尽旅程  B1"
+	get_window().title = "废土清剿协议 · 六章无尽旅程  " + str(ProjectSettings.get_setting("application/config/version"))
 	get_tree().auto_accept_quit=false
 	Engine.time_scale=1
 	randomize()

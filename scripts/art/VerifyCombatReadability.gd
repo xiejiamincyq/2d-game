@@ -269,7 +269,7 @@ func exercise() -> void:
 		return
 	# The controlled sequence parks living actors beneath the HUD for 72 frames.
 	# Hold the player too, so an unrelated auto-volley cannot add real deaths
-	# before the exact 11 -> 12 kill boundary. The explicit friendly shot stays.
+	# before the exact 14 -> 15 kill boundary. The explicit friendly shot stays.
 	check(chapter.player.is_physics_processing(), "automatic combat active before staged HUD sequence")
 	chapter.player.set_physics_process(false)
 	if mode != "flow":
@@ -281,7 +281,7 @@ func exercise() -> void:
 	if mode != "threat" and failures.is_empty():
 		await combat_flow()
 		check(director.state == director.State.BOSS and is_instance_valid(director.get_active_boss()), "flow ends in actual Boss arena")
-		var remaining := ["compact", "pause-music", "paused-build", "paused-engineering", "resume", "combo-11", "combo-12", "collect-1", "shop-1", "claimed-1", "collect-2", "shop-2", "claimed-2", "route", "shop-boss", "claimed-boss", "boss-start", "boss-direction", "boss-live"]
+		var remaining := ["compact", "pause-music", "paused-build", "paused-engineering", "resume", "combo-14", "combo-15", "collect-1", "shop-1", "claimed-1", "collect-2", "shop-2", "claimed-2", "route", "shop-boss", "claimed-boss", "boss-start", "boss-direction", "boss-live"]
 		for item in images:
 			if item.width == view.size.x:
 				remaining.erase(item.state)
@@ -317,7 +317,7 @@ func spawn_actors() -> bool:
 	for actor in actors:
 		actor.set_physics_process(false)
 	log_event("controlled-spawn", {"encounter": director.encounter_index, "actors": actors.size()})
-	return check(actors.size() > 12 and director.spawn_queue.is_empty() and director.active_portals.is_empty(), "full combat roster spawned")
+	return check(actors.size() > 15 and director.spawn_queue.is_empty() and director.active_portals.is_empty(), "full combat roster spawned")
 
 func approach(index: int) -> float:
 	if index < 14:
@@ -431,17 +431,19 @@ func inspect_build() -> void:
 
 func combat_flow() -> void:
 	var first: Array = director.get_active_enemies().duplicate()
-	for index in 11:
+	first.sort_custom(func(a: Node, b: Node) -> bool: return a.kind < b.kind)
+	for index in 14:
 		defeat(first[index])
-	await capture("combo-11")
-	check(chapter.kills == 11 and not chapter.overdrive_active and chapter.combo == 11, "before boost, eleven registered kills")
-	defeat(first[11])
-	await capture("combo-12")
+	check(is_equal_approx(chapter.overdrive_charge, 98.0), "fourteen pursuers give 98 before decay")
+	await capture("combo-14")
+	check(chapter.kills == 14 and not chapter.overdrive_active and chapter.combo == 14, "before boost, fourteen registered kills")
+	defeat(first[14])
+	await capture("combo-15")
 	chapter.player.set_physics_process(true)
 	check(chapter.player.is_physics_processing(), "restore ordinary player movement and automatic attacks")
-	if not check(chapter.kills == 12 and chapter.combo == 12 and chapter.overdrive_active and chapter.player.overdrive_active, "twelfth real kill activates boost"):
+	if not check(chapter.kills == 15 and chapter.combo == 15 and chapter.overdrive_active and chapter.player.overdrive_active, "fifteenth real kill activates boost"):
 		return
-	check(hud.combo_label.text.contains("x12") and hud.overdrive_label.text == "超载运行" and hud.overdrive_detail.text.contains("无敌") and hud.overdrive_detail.text.contains("s"), "both effects legible at once")
+	check(hud.combo_label.text.contains("x15") and hud.overdrive_label.text == "超载运行" and hud.overdrive_detail.text.contains("无敌") and hud.overdrive_detail.text.contains("s"), "both effects legible at once")
 	separated([hud.grid, hud.overdrive_panel, hud.combo_panel])
 	for number in [1, 2]:
 		if number == 2:

@@ -17,8 +17,10 @@ const Feedback = preload("res://scripts/systems/CombatFeedback.gd")
 const Vfx = preload("res://scripts/effects/CombatVfx.gd")
 const Effects = preload("res://scripts/effects/CameraEffects.gd")
 const BOSS_EXIT_TIMEOUT_MS := 1000
+const Charge = preload("res://scripts/systems/JourneyOverdrive.gd")
 const OVERDRIVE_DRAIN := 34.0
 const IDLE_DRAIN := 7.0
+const BOSS_HIT_GRACE := 1.5
 const Framing = preload("res://scripts/systems/BossCameraFraming.gd")
 const Outline = preload("res://scripts/effects/PlayerOcclusionOutline.gd")
 const NativeDeathMotion = preload("res://scripts/components/NativeScrapperMotion.gd")
@@ -58,6 +60,7 @@ var leaving := false
 var kills := 0
 var elapsed := 0.0
 var overdrive_charge := 0.0
+var _boss_charge_hold := 0.0
 var overdrive_active := false
 var combo := 0
 var combo_remaining := 0.0
@@ -84,6 +87,7 @@ func _ready() -> void:
 	ui.bgm_mute_changed.connect(audio.set_bgm_muted)
 	ui.proceed_requested.connect(_proceed)
 	ui.route_requested.connect(_choose_route)
+	ui.calibration_requested.connect(func(family: String) -> void: _choose_route(&"workshop", family))
 	ui.pause_requested.connect(_toggle_pause)
 	ui.resume_requested.connect(_toggle_pause)
 	ui.return_requested.connect(func() -> void: _leave(false))
@@ -209,7 +213,10 @@ func _build_world() -> void:
 	director.reward_preparation_failed.connect(_on_reward_preparation_failed)
 	director.route_ready.connect(func() -> void:
 		_modal("岔路 / 选择路线", definition.route, &"route")
-		ui.risk_button.text = "立即进入%s · 额外一战，免费选一张，完成后 35 金币" % definition.risk_name
+		var hp: float = player.health.current_health
+		var maximum: float = player.health.max_health
+		var vitals := "生命 %d / %d    ·    金币 %d" % [ceili(hp), ceili(maximum), growth.coins]
+		ui.offer_routes(vitals, ceili(minf(maximum - hp, Director.SUPPLY_HEAL)), growth.route_preview())
 	)
 	director.chapter_boss_ready.connect(func(label: String) -> void:
 		if not _starting_from_choice:
@@ -232,6 +239,7 @@ func _build_world() -> void:
 	director.boss_defeated.connect(func(_boss: Node) -> void: ui.hide_boss_health())
 	director.boss_cue.connect(audio.play_boss_cue)
 	director.damage_resolved.connect(feedback.on_damage_resolved)
+	director.damage_resolved.connect(_on_damage_charge.unbind(3))
 	director.enemy_killed.connect(_on_kill)
 	director.collection_window_changed.connect(ui.set_collection_window)
 	if not director.configure_loop(run_loop) or not _bind_region() or not director.start_run(run_seed, player, enemies, projectiles, portals, growth, map.layout):
@@ -266,7 +274,16 @@ func _modal(title: String, description: String, stage: StringName) -> void:
 		NativeDeathMotion.settle_cleared_death_tails(self)
 	audio.set_laser_active(false)
 	var has_progress: bool = stage == &"intro" and director != null and director.encounter_index > 0
+	if director != null and stage in [&"intro", &"route", &"pause", &"boss", &"failed"]:
+		var step: int = director.encounter_index
+		if stage == &"route":
+			step = 2
+		elif stage == &"boss" or director.state == Director.State.BOSS:
+			step = 4
+		ui.trail.configure(_chapter_number(), director.encounters, definition.boss_name, definition.risk_name, step, director.route)
 	ui.present(title, description, stage, has_progress)
+	if stage == &"failed":
+		ui.present_stats(kills, elapsed)
 
 func _on_prepared(encounter: Dictionary) -> void:
 	ui.wave_label.text = "%s · %s" % [_location_label(), encounter.name]
@@ -325,7 +342,7 @@ func _present_reward(state: Dictionary, opening := false) -> void:
 			if not hint.is_empty():
 				preview += "   ·   " + hint
 	elif int(state.wave) == 2:
-		preview = "接下来可领取补给，或进入%s多战一场。" % definition.risk_name
+		preview = "接下来可领取补给、校准流派，或进入%s多战一场。" % definition.risk_name
 	ui.set_encounter_reward(state, director.get_encounter().name, preview, _last_upgrade, opening)
 
 func _claim_offer(offer: Dictionary) -> void:
@@ -340,9 +357,9 @@ func _finish_reward() -> void:
 	if not leaving and not _starting_from_choice and director.state == Director.State.REWARD:
 		_advance_from_choice(director.finish_reward)
 
-func _choose_route(route: StringName) -> void:
+func _choose_route(route: StringName, family := "") -> void:
 	if not leaving and not _starting_from_choice and director.state == Director.State.ROUTE:
-		_advance_from_choice(director.choose_route.bind(route))
+		_advance_from_choice(director.choose_route.bind(route, family))
 
 func _advance_from_choice(commit: Callable) -> void:
 	# The player has read the briefing and explicitly pressed "enter" on the
@@ -391,6 +408,8 @@ func _present_carry() -> void:
 		ui.present_chapter_clear(_chapter_number(), choices, build.coins, false, build.inherited_counts)
 		if _resuming_reward:
 			ui.flow_title.text = "继续领取%s通关奖励" % _location_label()
+		else:
+			ui.present_stats(kills, elapsed)
 		return
 	_show_saved_clear()
 
@@ -415,6 +434,8 @@ func _show_saved_clear(chosen_label := "", reward_claimed := true) -> void:
 	var choices: Array[Dictionary] = []
 	var build: Dictionary = session.journey.get_build()
 	ui.present_chapter_clear(_chapter_number(), choices, build.coins, reward_claimed)
+	if not _resuming_reward:
+		ui.present_stats(kills, elapsed)
 	ui.flow_title.text = "%s通关 · 已保存" % _location_label()
 	if not chosen_label.is_empty():
 		ui.flow_description.text = "金币 %d · %s 已继承至 %d 级。重玩本关不会重复领取。" % [
@@ -435,18 +456,34 @@ func _retry_clear_save() -> void:
 	else:
 		save_clear(_chapter_number())
 
-func _on_kill(_enemy: Node, _source: StringName, _coins: int) -> void:
+func _on_damage_charge(actor: Node, _source: StringName, actual_damage: float) -> void:
+	# The damage signal precedes death, including the final fraction of HP.
+	if director.state == Director.State.BOSS and actor != null and actor == director.get_active_boss():
+		_gain_charge(actual_damage / Charge.BOSS_HP_PER_POINT, true)
+
+func _gain_charge(amount: float, from_boss: bool) -> void:
+	if leaving or overdrive_active or not is_finite(amount) or amount <= 0.0:
+		return
+	# At 13 x 10 base DPS, even perfect tracking earns only 6.5/s. A short
+	# hold makes sustained Boss damage visible without changing either rate.
+	if from_boss:
+		_boss_charge_hold = BOSS_HIT_GRACE
+	overdrive_charge = minf(Charge.MAX_CHARGE, overdrive_charge + amount)
+	if is_equal_approx(overdrive_charge, Charge.MAX_CHARGE):
+		overdrive_charge = Charge.MAX_CHARGE
+		_set_overdrive(true)
+	else:
+		ui.hud.note_charge_gain(amount, from_boss)
+	ui.set_overdrive_charge(overdrive_charge, overdrive_active)
+
+func _on_kill(enemy: Node, _source: StringName, _coins: int) -> void:
 	kills += 1
 	# A terminal modal pauses _process before its next stats refresh.
 	ui.set_run_stats(kills, elapsed)
 	combo += 1
 	combo_remaining = 3.0
-	if not overdrive_active:
-		overdrive_charge = minf(100, overdrive_charge + 9)
-		if overdrive_charge == 100:
-			_set_overdrive(true)
+	_gain_charge(Charge.from_kill(enemy), false)
 	ui.set_combo(combo)
-	ui.set_overdrive_charge(overdrive_charge, overdrive_active)
 
 func spawn_coins(position: Vector2, value: int) -> void:
 	if leaving:
@@ -480,11 +517,15 @@ func _process(delta: float) -> void:
 	if not leaving and director != null and not get_tree().paused and director.state in [Director.State.COMBAT, Director.State.COLLECT, Director.State.BOSS]:
 		elapsed += delta
 		ui.set_run_stats(kills, elapsed)
+		ui.hud.advance_charge_gain(delta)
 		ui.hud.update_threats(delta, director.active_enemies, projectiles, player)
 		# A final kill can trigger a full charge. The compulsory collection
 		# window lasts longer than a full boost, so preserve it for combat.
 		if director.state != Director.State.COLLECT:
-			overdrive_charge = maxf(0, overdrive_charge - (OVERDRIVE_DRAIN if overdrive_active else IDLE_DRAIN) * delta)
+			var decay_time := maxf(0.0, delta - _boss_charge_hold)
+			_boss_charge_hold = maxf(0.0, _boss_charge_hold - delta)
+			var consumed := OVERDRIVE_DRAIN * delta if overdrive_active else IDLE_DRAIN * decay_time
+			overdrive_charge = maxf(0, overdrive_charge - consumed)
 			if overdrive_active:
 				if overdrive_charge == 0:
 					_set_overdrive(false)
@@ -498,6 +539,7 @@ func _process(delta: float) -> void:
 
 func _set_overdrive(active: bool) -> void:
 	overdrive_active = active
+	_boss_charge_hold = 0.0
 	player.set_overdrive_active(active)
 	ui.set_overdrive(active, overdrive_charge / OVERDRIVE_DRAIN)
 	if active:

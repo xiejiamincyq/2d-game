@@ -12,6 +12,13 @@ LOCAL_ONLY_RETIRED_BITMAPS = frozenset({"assets/art/environment/mint_farm_props_
 
 
 class ReleasePackPolicyTest(unittest.TestCase):
+    def test_scratch_and_build_folders_stay_out_of_exports(self) -> None:
+        preset = (PROJECT_ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+        filters = re.search(r'^exclude_filter="([^"]*)"', preset, re.MULTILINE).group(1)
+        for directory in ("tmp", "build"):
+            self.assertTrue((PROJECT_ROOT / directory / ".gdignore").is_file())
+            self.assertIn(f"{directory}/*", [item.strip() for item in filters.split(",")])
+
     def test_checkout_without_local_only_retired_bitmap_keeps_release_policy(self) -> None:
         local_only = PROJECT_ROOT / "assets/art/environment/mint_farm_props_b_v1.png"
         original_is_file = Path.is_file

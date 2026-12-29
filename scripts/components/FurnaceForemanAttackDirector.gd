@@ -26,6 +26,7 @@ var requested_phase := 1
 var state_elapsed := 0.0
 var attack_gap := 0.65
 var attack_index := 0
+var last_automatic: StringName = &""
 var action: StringName = &""
 var action_stage := Stage.IDLE
 var action_elapsed := 0.0
@@ -107,9 +108,17 @@ func advance(delta: float) -> void:
 		queue_redraw(); return
 	attack_gap = maxf(0,attack_gap-delta)
 	if attack_gap<=0:
-		var chosen: StringName = &"jet" if attack_index%2==0 else &"ram"
-		if current_phase>=2 and attack_index%3==2: chosen = &"vents"
-		if start_action(chosen) or (chosen==&"vents" and start_action(&"jet")): attack_index += 1
+		var distance := boss.global_position.distance_to(target_player.global_position)
+		var close := distance <= 205.0
+		var follow_up: StringName = &"jet" if close or (distance <= JET_RANGE and last_automatic == &"ram") else &"ram"
+		var chosen := follow_up
+		if current_phase >= 2 and last_automatic != &"vents" and (attack_index % 3 == 2 or distance > 310.0):
+			chosen = &"vents"
+		if start_action(chosen) or (chosen == &"vents" and start_action(follow_up)):
+			last_automatic = action
+			attack_index += 1
+		else:
+			attack_gap = maxf(attack_gap, 0.2)
 
 func start_action(kind: StringName) -> bool:
 	if kind not in DURATIONS or is_attacking() or get_tree().paused or state not in [State.PHASE_1,State.PHASE_2,State.PHASE_3] or target_hidden or not _target_alive() or not is_instance_valid(boss) or boss.death_resolved: return false

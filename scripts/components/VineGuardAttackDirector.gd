@@ -27,6 +27,7 @@ var requested_phase := 1
 var state_elapsed := 0.0
 var attack_gap := 0.65
 var attack_index := 0
+var last_automatic: StringName = &""
 var action: StringName = &""
 var action_stage := Stage.IDLE
 var action_elapsed := 0.0
@@ -101,10 +102,15 @@ func advance(delta: float) -> void:
 	attack_gap = maxf(0,attack_gap-delta)
 	if attack_gap<=0 and is_instance_valid(target_player):
 		var distance := boss.global_position.distance_to(target_player.global_position)
-		var chosen: StringName = &"lash" if distance<240 else &"seeds"
-		if current_phase>=2 and attack_index%2==1: chosen = &"roots"
-		if start_action(chosen) or (chosen==&"roots" and start_action(&"seeds")):
+		var in_reach := distance <= LASH_RANGE
+		var chosen: StringName = &"lash" if in_reach and last_automatic != &"lash" else &"seeds"
+		if current_phase >= 2 and attack_index % 2 == 1:
+			chosen = &"roots"
+		if start_action(chosen) or (chosen != &"seeds" and start_action(&"seeds")):
+			last_automatic = action
 			attack_index += 1
+		else:
+			attack_gap = maxf(attack_gap, 0.2)
 
 func start_action(kind: StringName) -> bool:
 	if kind not in DURATIONS or is_attacking() or state not in [State.PHASE_1,State.PHASE_2,State.PHASE_3] or target_hidden or not is_instance_valid(target_player) or boss.death_resolved: return false

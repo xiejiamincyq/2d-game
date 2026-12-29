@@ -46,6 +46,7 @@ var settlement_closed: bool = true
 var _chapter_number: int = 0
 var _offer_seed: Variant = null
 var _chapter_finale_prepared: bool = false
+var _calibrated_family := ""
 var _settlement_stage_kind: String = "wave"
 
 var upgrade_pool: Array[Dictionary] = [
@@ -270,6 +271,37 @@ func prepare_settlement(completed_wave: int) -> bool:
 		return false
 	var selected_evolution: Dictionary = {} if is_chapter_run() else _select_evolution_candidate(completed_wave)
 	return _publish_settlement(completed_wave, selected_evolution, false)
+
+## The workshop replaces route loot with one free specialization. It never
+## creates a card, a carry candidate or an additional shop transaction.
+func can_calibrate(family: String) -> bool:
+	return (
+		is_chapter_run() and _calibrated_family.is_empty() and not _chapter_finale_prepared
+		and settlement_closed and settlement_reward_claimed and settlement_wave == 2
+		and family in FAMILY_IDS
+	)
+
+func calibrate(family: String) -> bool:
+	if not can_calibrate(family):
+		return false
+	_calibrated_family = family
+	family_levels[family] += 1
+	_sync_build_family_levels()
+	upgrade_applied.emit(FAMILY_LABELS[family] + "专精")
+	_emit_progression_changed()
+	return true
+
+func route_preview() -> Dictionary:
+	# Use the same prerequisites, tie break and cap as the actual final draft.
+	# Preview never advances the offer RNG or changes the live build.
+	var options: Array[Dictionary] = []
+	for family in FAMILY_IDS:
+		var forecast := _select_chapter_evolution_candidate(family)
+		options.append({
+			"id": family, "label": FAMILY_LABELS[family], "level": int(family_levels[family]),
+			"evolution": forecast.get("label", ""), "gate": _chapter_evolution_hint(family, []),
+		})
+	return {"options": options, "current": _select_chapter_evolution_candidate().get("label", "")}
 
 func prepare_chapter_finale(completed_encounters: int) -> bool:
 	if not is_chapter_run() or _chapter_finale_prepared or not settlement_closed or not settlement_reward_claimed:
@@ -528,13 +560,13 @@ func _select_evolution_candidate(completed_wave: int) -> Dictionary:
 			return card
 	return {}
 
-func _select_chapter_evolution_candidate() -> Dictionary:
+func _select_chapter_evolution_candidate(preview_family := "") -> Dictionary:
 	if not acquired_evolution_id.is_empty():
 		return {}
 	var selected: Dictionary = {}
 	var selected_level := CHAPTER_EVOLUTION_MIN_FAMILY_LEVEL - 1
 	for family in FAMILY_IDS:
-		var level := int(family_levels.get(family, 1))
+		var level := int(family_levels.get(family, 1)) + int(family == preview_family)
 		if level <= selected_level:
 			continue
 		for card: Dictionary in upgrade_pool:

@@ -3,6 +3,7 @@ extends "res://scripts/ui/GameUI.gd"
 
 signal proceed_requested
 signal route_requested(route: StringName)
+signal calibration_requested(family: String)
 signal return_requested
 signal resume_requested
 signal retry_save_requested
@@ -12,18 +13,30 @@ signal replay_requested
 signal next_chapter_requested
 signal carry_choice_requested(card_id: String)
 
+const Trail = preload("res://scripts/ui/JourneyRouteMap.gd")
+const IconSheet = preload("res://scripts/ui/B1ShopIcons.gd")
+const PixelArt = preload("res://scripts/ui/PixelUI.gd")
 const PaperTheme = preload("res://scripts/ui/CampaignMenuTheme.gd")
 const FieldGuide = preload("res://scripts/ui/CampaignFieldGuide.gd")
 enum Decision { NONE, CARRY, CAMP, DISCARD }
 var flow_root: Control
 var flow_panel: PanelContainer
 var flow_title: Label
+var _recap: Label
+var _insignia: TextureRect
 var flow_description: Label
 var proceed_button: Button
 var details_button: Button
 var _overview := ""
 var _details := ""
 var _reading_details := false
+var trail: Trail
+var workshop_button: Button
+var _route_title := ""
+var _route_forecast: Dictionary = {}
+var _risk_info := ""
+var _stage: StringName = &""
+var _confirm_icon: TextureRect
 var supply_button: Button
 var risk_button: Button
 var resume_button: Button
@@ -62,7 +75,7 @@ func _ready() -> void:
 	flow_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(flow_root)
 	var shade := ColorRect.new()
-	shade.color = Color("140729a8")
+	shade.color = Color("140729cd")
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	flow_root.add_child(shade)
 	var margin := MarginContainer.new()
@@ -73,14 +86,42 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	margin.add_child(center)
 	flow_panel = PanelContainer.new()
+	flow_panel.add_theme_stylebox_override("panel", PixelArt.frame(PixelArt.LILAC, PixelArt.INK, 14))
+	flow_panel.texture_filter = Control.TEXTURE_FILTER_NEAREST
 	flow_panel.custom_minimum_size.x = 680
 	center.add_child(flow_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	flow_panel.add_child(column)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 12)
+	column.add_child(heading)
+	_insignia = TextureRect.new()
+	_insignia.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	heading.add_child(_insignia)
 	flow_title = Label.new()
-	flow_title.add_theme_font_size_override("font_size", 28)
-	column.add_child(flow_title)
+	flow_title.add_theme_font_size_override("font_size", 26)
+	heading.add_child(flow_title)
+	_recap = Label.new()
+	_recap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_recap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_recap.add_theme_color_override("font_color", PixelArt.CYAN)
+	_recap.add_theme_font_size_override("font_size", 16)
+	heading.add_child(_recap)
+	trail = Trail.new()
+	column.add_child(trail)
+	trail.inspected.connect(_on_route_inspected)
+	supply_button = trail.nodes[0]
+	workshop_button = trail.nodes[1]
+	risk_button = trail.nodes[2]
+	supply_button.text = "补给站    /    12 金币，恢复最多 20 生命"
+	workshop_button.text = "校准工坊    /    定向专精"
+	risk_button.text = "立即进入%s    /    额外一战" % risk_name
+	supply_button.pressed.connect(func() -> void: route_requested.emit(&"supply"))
+	workshop_button.pressed.connect(_workshop.bind(true))
+	risk_button.pressed.connect(func() -> void: route_requested.emit(&"risk"))
+	for i in trail.family_nodes.size():
+		trail.family_nodes[i].pressed.connect(_calibrate.bind(i))
 	flow_description = Label.new()
 	flow_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	flow_description.custom_minimum_size = Vector2(600, 100)
@@ -88,6 +129,10 @@ func _ready() -> void:
 	carry_selector = OptionButton.new()
 	carry_selector.custom_minimum_size.y = 46
 	carry_selector.clip_text = true
+	carry_selector.add_theme_stylebox_override("normal", PixelArt.frame(PixelArt.CYAN, Color("1b354d"), 11))
+	carry_selector.get_popup().add_theme_stylebox_override("panel", PixelArt.frame(PixelArt.CYAN, PixelArt.INK, 12))
+	carry_selector.get_popup().add_theme_font_size_override("font_size", 18)
+	carry_selector.get_popup().add_theme_constant_override("v_separation", 10)
 	column.add_child(carry_selector)
 	carry_hint = Label.new()
 	carry_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -100,8 +145,6 @@ func _ready() -> void:
 	proceed_button = _action(column, "进入遭遇", func() -> void: proceed_requested.emit())
 	details_button = _action(column, "查看区域详情", _toggle_details)
 	details_button.hide()
-	supply_button = _action(column, "保守补给：12金币 · 恢复最多20生命", func() -> void: route_requested.emit(&"supply"))
-	risk_button = _action(column, "高风险%s：额外战斗 · 免费构筑 · 完成后35金币" % risk_name, func() -> void: route_requested.emit(&"risk"))
 	resume_button = _action(column, "继续战斗", func() -> void: resume_requested.emit())
 	volume_row = HBoxContainer.new()
 	volume_row.add_theme_constant_override("separation", 14)
@@ -137,14 +180,23 @@ func _refresh_volume() -> void:
 func _build_confirmation(center: CenterContainer) -> void:
 	# A separate page keeps the original stage, choice and navigation intact.
 	confirm_panel = PanelContainer.new()
+	confirm_panel.add_theme_stylebox_override("panel", PixelArt.frame(PixelArt.PINK, PixelArt.INK, 15))
 	confirm_panel.hide()
 	center.add_child(confirm_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 16)
 	confirm_panel.add_child(column)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 12)
+	column.add_child(heading)
+	_confirm_icon = TextureRect.new()
+	_confirm_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_confirm_icon.custom_minimum_size = Vector2(48, 48)
+	_confirm_icon.texture_filter = Control.TEXTURE_FILTER_NEAREST
+	heading.add_child(_confirm_icon)
 	confirm_title = Label.new()
 	confirm_title.add_theme_font_size_override("font_size", 26)
-	column.add_child(confirm_title)
+	heading.add_child(confirm_title)
 	confirm_description = Label.new()
 	confirm_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(confirm_description)
@@ -172,9 +224,24 @@ func present(title: String, description: String, stage: StringName, has_progress
 	_reset_decision()
 	_confirm_exit = has_progress or stage in [&"pause", &"route", &"boss", &"reward_error", &"reward_conflict"]
 	flow_root.show()
+	_stage = stage
+	_recap.hide()
+	var icon: String = {
+		&"intro":"seed", &"route":"bolt", &"cleared":"trophy", &"failed":"skull",
+		&"boss":"skull", &"pause":"pause", &"reward":"trophy",
+	}.get(stage, "shield")
+	_insignia.texture = PixelArt.glyph(icon, Color("ff7388") if stage == &"failed" else PixelArt.GOLD)
+	_route_forecast = {}
 	flow_title.text = title
+	flow_title.add_theme_color_override("font_color", PixelArt.GOLD if stage != &"failed" else Color("ff8b94"))
 	flow_description.text = description
-	flow_description.custom_minimum_size.y = 100
+	flow_description.custom_minimum_size.y = 56 if stage == &"route" else 0
+	flow_description.add_theme_font_size_override("font_size", 17)
+	trail.set_stage(stage == &"route")
+	trail.visible = stage in [&"intro", &"route", &"boss", &"pause", &"failed"]
+	workshop_button.disabled = true
+	return_button.text = "← 返回帐篷"
+	apply_viewport_size(get_viewport().get_visible_rect().size)
 	next_button.hide()
 	carry_selector.hide()
 	carry_hint.hide()
@@ -184,8 +251,6 @@ func present(title: String, description: String, stage: StringName, has_progress
 	proceed_button.visible = stage in [&"intro", &"boss"]
 	proceed_button.disabled = false
 	proceed_button.text = "进入遭遇" if stage == &"intro" else "迎战首领"
-	supply_button.visible = stage == &"route"
-	risk_button.visible = stage == &"route"
 	resume_button.visible = stage == &"pause"
 	build_button.hide()
 	volume_row.visible = resume_button.visible
@@ -198,6 +263,56 @@ func present(title: String, description: String, stage: StringName, has_progress
 	discard_button.hide()
 	replay_button.visible = stage in [&"cleared", &"failed"]
 	_focus_flow()
+
+func offer_routes(vitals: String, heal: int, forecast: Dictionary) -> void:
+	_route_title = flow_title.text + "      " + vitals
+	flow_title.text = _route_title
+	_risk_info = flow_description.text
+	_route_forecast = forecast
+	workshop_button.disabled = false
+	supply_button.text = "补给站     /     直达整备\n+12 金币    ·    " + ("生命已满" if heal <= 0 else "恢复 %d 生命" % heal)
+	workshop_button.text = "校准工坊     /     选择流派  ›\n专精 +1 级    ·    本系伤害 +5%"
+	risk_button.text = "立即进入%s     /     高风险\n额外一战    ·    免费选一张    ·    +35 金币" % risk_name
+	for i in trail.family_nodes.size():
+		var option: Dictionary = forecast.options[i]
+		var result := _evolution_text(option.evolution)
+		trail.family_nodes[i].text = "%s专精     %d → %d 级\n%s" % [option.label, option.level, option.level + 1, result]
+	_focus_flow()
+	_on_route_inspected(0)
+
+func _evolution_text(candidate: String) -> String:
+	return "整备时无进化牌" if candidate.is_empty() else "整备可选「%s」" % candidate
+
+func _on_route_inspected(index: int) -> void:
+	if _stage != &"route" or _route_forecast.is_empty():
+		return
+	if trail.calibrating:
+		var option: Dictionary = _route_forecast.options[index]
+		var missing := String(option.gate)
+		var tip := "该流派还" + missing + "。" if missing.begins_with("缺") else "同级时按火力、机动、工程顺序选进化牌。"
+		flow_description.text = "直接进入首领前整备。本关专精 +1 级，无额外卡牌或金币。\n" + tip
+	elif index == 0:
+		flow_description.text = "补给后进入首领前整备。%s。" % _evolution_text(_route_forecast.current)
+	elif index == 1:
+		flow_description.text = "查看三个流派的升级结果，再选一项。确认前可返回岔路。\n流派达到 3 级并备齐核心，首领前才有机会进化。"
+	else:
+		flow_description.text = _risk_info
+
+func _workshop(open: bool) -> void:
+	if _stage != &"route" or _route_forecast.is_empty() or not flow_panel.is_visible_in_tree():
+		return
+	trail.set_stage(true, open)
+	flow_title.text = "校准工坊    /    选择一项免费专精" if open else _route_title
+	return_button.text = "← 返回路线选择" if open else "← 返回帐篷"
+	set_process_input(open)
+	_focus_flow()
+	if not open:
+		workshop_button.grab_focus()
+	_on_route_inspected(trail.highlighted)
+
+func _calibrate(index: int) -> void:
+	if trail.calibrating and trail.family_nodes[index].is_visible_in_tree() and not _route_forecast.is_empty():
+		calibration_requested.emit(_route_forecast.options[index].id)
 
 func offer_region_details(text: String) -> void:
 	_overview = flow_description.text
@@ -227,6 +342,7 @@ func _link_build_focus() -> void:
 	var active: Array[Control] = [build_back]
 	active.append_array(build_guide.focus_targets())
 	_link_focus(active)
+	build_guide.board.link_arrows()
 
 func _open_build() -> void:
 	if not build_button.is_visible_in_tree():
@@ -246,12 +362,16 @@ func _toggle_details() -> void:
 	if not details_button.is_visible_in_tree():
 		return
 	_reading_details = not _reading_details
+	trail.visible = not _reading_details
 	flow_description.text = _details if _reading_details else _overview
 	details_button.text = "返回行动要点" if _reading_details else "查看区域详情 · 种子与机关"
 
 func _focus_flow() -> void:
 	var active: Array[Control] = []
-	for button in [carry_selector, next_button, proceed_button, details_button, supply_button, risk_button, resume_button, retry_save_button, retry_reward_button, replay_button, return_button, discard_button]:
+	var actions := [carry_selector, next_button, proceed_button, details_button, supply_button, workshop_button, risk_button]
+	actions.append_array(trail.family_nodes)
+	actions.append_array([resume_button, retry_save_button, retry_reward_button, replay_button, return_button, discard_button])
+	for button in actions:
 		if button.visible and not button.disabled:
 			active.append(button)
 			if button == resume_button:
@@ -279,6 +399,7 @@ func _link_focus(active: Array[Control]) -> void:
 func present_chapter_clear(chapter: int, choices: Array[Dictionary], balance: int, reward_already_claimed: bool, inherited_counts: Dictionary = {}) -> void:
 	present("第%d关通关" % chapter, "金币 %d · 选择一项普通能力继承 1 级。终极进化仅本关有效。" % balance, &"cleared")
 	flow_description.custom_minimum_size.y = 0
+	trail.show_result(chapter)
 	var pending := not reward_already_claimed and not choices.is_empty()
 	next_button.visible = chapter >= 1 and chapter < 6
 	next_button.disabled = pending
@@ -288,7 +409,7 @@ func present_chapter_clear(chapter: int, choices: Array[Dictionary], balance: in
 	carry_selector.visible = pending
 	carry_hint.visible = pending
 	carry_selector.clear()
-	carry_selector.add_item("选择能力，预览继承效果")
+	carry_selector.add_icon_item(PixelArt.glyph("seed", PixelArt.LIME, 2), "选择能力，预览继承效果    /    可选 %d 项" % choices.size())
 	carry_selector.set_item_metadata(0, {})
 	for card in choices:
 		var preview := card.duplicate(true)
@@ -296,6 +417,7 @@ func present_chapter_clear(chapter: int, choices: Array[Dictionary], balance: in
 		preview.short_label = String(card.label).trim_suffix(" · 继承一级")
 		carry_selector.add_item("%s    %d → %d 级" % [preview.short_label, preview.inherited_rank, preview.inherited_rank + 1])
 		carry_selector.set_item_metadata(carry_selector.item_count - 1, preview)
+		carry_selector.set_item_icon(carry_selector.item_count - 1, IconSheet.icon(card.id))
 	carry_hint.text = "每轮每关仅领取一次。先继承核心模块，后续才能继承其附属能力。"
 	if reward_already_claimed:
 		flow_description.text = "金币 %d · 本轮本关继承奖励已领取，重玩不会重复叠加。" % balance
@@ -306,6 +428,10 @@ func present_chapter_clear(chapter: int, choices: Array[Dictionary], balance: in
 	_focus_flow()
 	if chapter == 6 and not pending:
 		return_button.grab_focus()
+
+func present_stats(kills: int, elapsed: float) -> void:
+	_recap.text = "击杀 %d    ·    用时 %02d:%02d" % [kills, int(elapsed) / 60, int(elapsed) % 60]
+	_recap.show()
 
 func _select_carry(index: int) -> void:
 	if not carry_selector.is_visible_in_tree() or index <= 0 or index >= carry_selector.item_count:
@@ -342,6 +468,9 @@ func _request_discard() -> void:
 func _request_return() -> void:
 	if not return_button.is_visible_in_tree() or return_button.disabled:
 		return
+	if trail.calibrating:
+		_workshop(false)
+		return
 	if not _confirm_exit:
 		return_requested.emit()
 		return
@@ -353,6 +482,7 @@ func _request_return() -> void:
 
 func _open_decision(kind: Decision) -> void:
 	_decision = kind
+	_confirm_icon.texture = IconSheet.icon(_preview_id) if kind == Decision.CARRY else PixelArt.glyph("seed", PixelArt.CYAN, 5)
 	_accept_key = KEY_NONE
 	set_process_input(true)
 	flow_panel.hide()
@@ -385,11 +515,14 @@ func _commit_decision() -> void:
 		return
 	# The receiver can synchronously swap panels, retry a save, or leave.
 	var decision := _decision
+	# Presenting the saved result resets the panel mid-signal. Keep this
+	# confirmation independent of subsequent changes to its preview.
+	var confirmed_id := _preview_id
 	_decision = Decision.NONE
 	confirm_button.disabled = true
 	cancel_button.disabled = true
 	if decision == Decision.CARRY:
-		carry_choice_requested.emit(_preview_id)
+		carry_choice_requested.emit(confirmed_id)
 	elif decision == Decision.DISCARD:
 		discard_and_quit_requested.emit()
 	else:
@@ -427,19 +560,25 @@ func set_encounter_reward(state: Dictionary, encounter_name: String, preview := 
 	elif finale:
 		settlement_screen.hint_label.text = "最后一次免费选择。进入整备前流派达3级且所需模块齐备，才会出现进化牌。"
 	else:
-		settlement_screen.hint_label.text = "免费选 1 张，流派升 1 级。同系选两次并备齐核心，首领前有机会进化。"
+		settlement_screen.hint_label.text = "免费选 1 张，流派升 1 级。流派达到 3 级且核心齐备，首领前可进化。"
 
 func apply_viewport_size(extent: Vector2) -> void:
 	super.apply_viewport_size(extent)
 	if build_guide != null:
 		build_guide.custom_minimum_size.x = minf(980, extent.x - 48)
 	if flow_panel != null:
-		flow_panel.custom_minimum_size.x = minf(680, extent.x - 48)
+		var desired := 920 if _stage == &"route" else (844 if _stage == &"cleared" else 780)
+		flow_panel.custom_minimum_size.x = minf(desired, extent.x - 48)
 		flow_description.custom_minimum_size.x = minf(600, extent.x - 80)
 		confirm_panel.custom_minimum_size.x = flow_panel.custom_minimum_size.x
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
+		return
+	if trail.calibrating and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		if event.pressed and not event.echo:
+			_workshop(false)
 		return
 	# Swallow the release too, after focus has returned to the pause button.
 	if event.keycode == _build_back_key and _build_back_key != KEY_NONE:

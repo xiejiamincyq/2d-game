@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Pixel = preload("res://scripts/ui/PixelUI.gd")
 const TEXT := Color("fff2cd")
 const INK := TEXT # Older controls use the shared foreground token.
 const PANEL := Color("180829")
@@ -16,6 +17,7 @@ static func box(fill: Color, border: Color, width := 3, padding := 14) -> StyleB
 
 static func create() -> Theme:
 	var result := Theme.new()
+	Pixel.apply(result)
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC"])
 	result.default_font = font

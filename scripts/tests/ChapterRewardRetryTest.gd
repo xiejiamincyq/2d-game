@@ -195,6 +195,47 @@ func route(risk: bool) -> void:
 	await buy_and_finish()
 	check(director.state == director.State.BOSS and is_instance_valid(director.get_active_boss()) and published == (4 if risk else 3) and defeats == 0, "real Boss only after all accepted transactions")
 
+func workshop() -> void:
+	await fixture("workshop")
+	for pick in [0, 2]:
+		await clear_combat()
+		await click(ui.settlement_screen.offer_buttons[pick])
+		await click(ui.settlement_screen.close_button)
+	var before := growth.get_snapshot_state()
+	var health: float = chapter.player.health.current_health
+	check(health > 0 and ui.supply_button.has_focus() and ui.trail.expanded, "safe route default")
+	check(not director.choose_route(&"workshop") and not director.choose_route(&"workshop", "fake") and not director.choose_route(&"risk", "mobility"), "malformed route rejected")
+	check(growth.family_levels.ballistics == 2 and growth.family_levels.mobility == 2, "split free choices")
+	var preview := growth.route_preview()
+	check(preview.current.is_empty() and preview.options[0].evolution == "榴弹协议" and preview.options[2].evolution.is_empty(), "forecast checks family level")
+	for size in [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(960, 540)]:
+		view.size = size
+		await frames()
+		await click(ui.workshop_button)
+		check(ui.trail.family_nodes[0].has_focus() and ui.trail.family_nodes[0].text.contains("榴弹协议"), "keyboard can inspect actual next evolution")
+		check(ui.trail.calibrating and ui.flow_panel.get_global_rect().encloses(ui.trail.get_global_rect()) and Rect2(Vector2.ZERO, view.size).encloses(ui.flow_panel.get_global_rect()), "route fits viewport")
+		await key(KEY_DOWN)
+		check(ui.trail.family_nodes[1].has_focus(), "keyboard flow through calibrations")
+		await key(KEY_ESCAPE)
+		check(ui.workshop_button.has_focus() and not ui.trail.calibrating and growth.get_snapshot_state() == before and director.route == &"", "cancel previews without changing any reward")
+	await key(KEY_ENTER)
+	await click(ui.return_button)
+	check(ui.workshop_button.has_focus() and director.state == director.State.ROUTE, "mouse back returns to fork")
+	await key(KEY_ENTER)
+	growth.fail_finale = 2
+	growth.upgrade_applied.connect(func(_label: String) -> void:
+		check(not director.choose_route(&"workshop", "ballistics") and not director.choose_route(&"supply") and not growth.calibrate("mobility"), "no duplicate or cross-route grant from signal")
+	, CONNECT_ONE_SHOT)
+	await key(KEY_ENTER)
+	check(director.route == &"workshop" and growth.family_levels == {"ballistics": 3, "mobility": 2, "automation": 1}, "one free specialization")
+	check(growth.upgrade_counts == before.upgrade_counts and growth.coins == before.coins and chapter.player.health.current_health == health, "no extra cards, coins or healing")
+	await retry(true)
+	check(ui.settlement_screen.current_offers[0].label == preview.options[0].evolution, "published offer matches forecast")
+	check(growth.family_levels.ballistics == 3 and not growth.calibrate("ballistics"), "retry never awards a second specialization")
+	await key(KEY_ENTER)
+	await key(KEY_ENTER)
+	check(director.state == director.State.BOSS and growth.acquired_evolution_id == "orbital_storm", "third route reaches real Boss with forecast evolution")
+
 func conflict(already_open: bool) -> void:
 	await fixture("existing" if already_open else "changed")
 	if not already_open:
@@ -273,6 +314,9 @@ func run() -> void:
 		await dispose()
 		if failures:
 			break
+	if not failures:
+		await workshop()
+		await dispose()
 	if not failures:
 		await finale_conflict()
 		await dispose()

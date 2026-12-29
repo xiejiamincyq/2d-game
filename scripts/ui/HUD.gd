@@ -40,6 +40,9 @@ var _last_charge_active := false
 var _last_charge_percent := -1
 var _grid_layout_pending := false
 var overdrive_detail: Label
+var charge_gain: Label
+var _gain_time := 0.0
+var _burst_gain := 0.0
 var _last_overdrive_tenth := -1
 var _chapter_layout := false
 var _obstruction_clock := 0.0
@@ -226,6 +229,9 @@ func enable_chapter_layout(volume_parent: Container) -> void:
 		style.shadow_size = 2
 		card.get_child(0).add_theme_constant_override("separation", 1)
 	_faded_cards = [grid.get_child(1), grid.get_child(2)]
+	for label in [coin_value_label, wave_label, level_label, stats_label]:
+		label.add_theme_color_override("font_outline_color", Pixel.DARK)
+		label.add_theme_constant_override("outline_size", 4)
 	# The combo no longer competes with the Boss bar and incoming enemies.
 	var chips := HBoxContainer.new()
 	chips.name = "ChargeAndCombo"
@@ -240,6 +246,20 @@ func enable_chapter_layout(volume_parent: Container) -> void:
 	combo_panel.add_theme_stylebox_override("panel", combo_style)
 	overdrive_detail = _make_label("")
 	overdrive_detail.name = "OverdriveTimer"
+	charge_gain = _make_label("")
+	charge_gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	charge_gain.add_theme_color_override("font_color", Pixel.CREAM)
+	charge_gain.add_theme_color_override("font_outline_color", Pixel.DARK)
+	charge_gain.add_theme_constant_override("outline_size", 5)
+	charge_gain.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	charge_gain.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	overdrive_bar.add_child(charge_gain)
+	charge_gain.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	charge_gain.offset_left = -128
+	charge_gain.offset_right = -5
+	charge_gain.offset_top = -14
+	charge_gain.offset_bottom = 14
+	charge_gain.hide()
 	overdrive_detail.add_theme_color_override("font_color", Color("ffb372"))
 	overdrive_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	overdrive_detail.hide()
@@ -293,8 +313,13 @@ func update_threats(delta: float, enemies: Array, projectiles: Node, player: Nod
 		_stats_fade_remaining = 0.12
 	if stage_busy:
 		_stage_fade_remaining = 0.12
-	_faded_cards[0].modulate.a = 0.24 if _stats_fade_remaining > 0 else 1.0
-	_faded_cards[1].modulate.a = 0.24 if _stage_fade_remaining > 0 else 1.0
+	_fade_threat_panel(_faded_cards[0], _stats_fade_remaining > 0)
+	_fade_threat_panel(_faded_cards[1], _stage_fade_remaining > 0)
+
+func _fade_threat_panel(panel: Control, obstructed: bool) -> void:
+	# Keep the plate at 24% while preserving the contrast of its data.
+	panel.modulate.a = 0.36 if obstructed else 1.0
+	panel.self_modulate.a = 2.0 / 3.0 if obstructed else 1.0
 
 func _build_bottom_status_layout() -> void:
 	bottom_status_stack = VBoxContainer.new()
@@ -449,7 +474,27 @@ func set_overdrive(active: bool, remaining: float = 0.0) -> void:
 	combo_label.text = "超载 %.1fs  无敌 · 全武器强化" % maxf(0.0, remaining)
 	combo_label.add_theme_color_override("font_color", Color("ffd140"))
 
+func note_charge_gain(amount: float, from_boss: bool) -> void:
+	if charge_gain == null:
+		return
+	# Group rapid hits into one running subtotal. Mob rewards stay discrete.
+	_burst_gain = _burst_gain + amount if from_boss else 0.0
+	_gain_time = 0.72
+	var shown := _burst_gain if from_boss else amount
+	var value := str(roundi(shown)) if is_equal_approx(shown, roundf(shown)) else ("%.2f" % shown).trim_suffix("0")
+	charge_gain.text = ("首领 +" if from_boss else "+") + value
+	charge_gain.show()
+
+func advance_charge_gain(delta: float) -> void:
+	if _gain_time > 0.0:
+		_gain_time = maxf(0.0, _gain_time - delta)
+		if _gain_time == 0.0:
+			_burst_gain = 0.0
+			charge_gain.hide()
+
 func set_overdrive_charge(value: float, active: bool) -> void:
+	if active and _gain_time > 0.0:
+		advance_charge_gain(_gain_time)
 	var clamped_value := clampf(value, 0.0, 100.0)
 	var percent := int(round(clamped_value))
 	var state_changed := not _charge_style_initialized or active != _last_charge_active

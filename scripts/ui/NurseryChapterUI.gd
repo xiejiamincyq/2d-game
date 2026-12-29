@@ -1,2 +1,2 @@
 extends "res://scripts/ui/ChapterRunUI.gd"
-## Compatibility alias; shared chapter controls keep the approved paper theme.
+## Compatibility alias. All six regions use the shared B1 chapter controls.

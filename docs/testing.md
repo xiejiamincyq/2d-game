@@ -1,5 +1,16 @@
 # 测试与验收
 
+先按 [B1-Journey.2 基线与交付说明](journey-b1.md) 对照工作树、正式入口和窗口版本。执行 `pwsh -NoProfile -File scripts/tests/check_journey_baseline.ps1` 可检查本地集成历史、六章入口及回归注册。历史脚本的通过记录仅对各自构建有效。
+
+| B1 旅程检查 | 应当覆盖的实际行为 |
+| --- | --- |
+| `JourneyOverdriveTest` | 六个正式章节里十二种小怪、分裂子体和首领的实际扣血，含溢伤、衰减窗口与 HUD |
+| `JourneyBossTacticsTest`、`B1BossPresentationTest` | 进攻距离、移位、阶段外观、招式前摇、血条和方向提示 |
+| `B1WorldArtTest`、`B1ShopPresentationTest` | 六区地形、压板与破坏状态，六格卡牌焦点、价格和结算 |
+| `ChapterRewardRetryTest`、`CampaignFieldGuideTest` | 三路选择、工坊实际进化、失败重试不重复授奖、能力图与键鼠操作 |
+| `VerifyEndlessPackedResources` | 从已挂载的成品读取目录，拒绝临时参考图、测试和其他工程目录混入 |
+| `VerifyJourneyScreens`、`VerifyCombatReadability` | 同包 GPU 截图，核对各尺寸、图像哈希、旅程页面、战斗和入账反馈 |
+
 B1 六章旅程新增 `B1PlayerFeedbackTest`、`B1EnemyMotionTest`、`BossTelegraphTest`，覆盖射击和护盾、掉血的动画与音频，十二种区域敌人的动作，首领预警的地形和边界检测。通过 `scripts/art/RenderBossFairnessWarnings.gd` 检查六章预警画面。导出验收使用 `scripts/tests/verify_endless_package.ps1`，确认主入口和自动攻击来自同一个资源包。
 
 ## 旅程版新增检查
@@ -100,7 +111,7 @@ Godot子进程以实际退出码和engine日志的一次pass计数核对，同�
 | `BossDirectorTest` | Boss 攻击导演调度与隐身交互 |
 | `SnapshotTest` | 版本化原子快照、损坏/未知版本拒绝、成长与玩家状态重建 |
 | `ContinueTest` | 继续入口、稳定边界恢复、胜负/新游戏清档和运行时状态隔离 |
-| `OverdriveTest` | 连杀超载充能、无敌窗口与伤害/射速倍率 |
+| `OverdriveTest` | 旧波次的连杀充能、无敌窗口和伤害倍率。六章实际充能另验 `JourneyOverdriveTest` |
 | `Phase19Test` | 叠层灼烧、惯性弹道与从天而降入场 |
 | `Phase20Test` | 敌速分层、隐身碰撞恢复与工程输出 |
 | `Phase21Test` | 无人机射线转向、Boss 弹幕中断与移动冲刺 |

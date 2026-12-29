@@ -108,6 +108,24 @@ func _run() -> void:
 		for i in Growth.FAMILY_IDS.size():
 			guide.tabs[i].pressed.emit()
 			check(guide.family == Growth.FAMILY_IDS[i], "tab selects the correct build")
+			await process_frame
+			await process_frame
+			var slots: Array[Rect2] = []
+			for node in guide.board.focus_order():
+				check(node.icon != null and guide.board.get_global_rect().encloses(node.get_global_rect()), "icon and position on build tree")
+				for prior in slots:
+					check(not prior.intersects(node.get_global_rect()), "build tree nodes never overlap")
+				slots.append(node.get_global_rect())
+			var expected_wires := 0
+			for module in growth.upgrade_pool:
+				if module.family == guide.family:
+					for previous in Growth.prerequisites(module):
+						expected_wires += 1
+						check(guide.board._links.has([previous, module.id]), "wire for real requirement " + module.id)
+			check(guide.board._links.size() == expected_wires, "no fictitious prerequisites")
+			if guide.family == "automation":
+				check(guide.cards[1].get_node(guide.cards[1].focus_neighbor_bottom) == guide.cards[8], "drone arrow reaches evolution")
+				check(guide.cards[3].get_node(guide.cards[3].focus_neighbor_top) == guide.cards[8], "arc arrow reaches evolution")
 			for button in guide.cards:
 				if not button.visible:
 					continue

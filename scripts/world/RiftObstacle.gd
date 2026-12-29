@@ -20,9 +20,7 @@ func setup(rect: Rect2,value: StringName) -> void:
 	prop_art.configure(footprint,kind); occlusion_rect = prop_art.get_visual_bounds()
 	add_child(prop_art)
 func _draw() -> void:
-	var rect := Rect2(Vector2(-footprint.x/2,-footprint.y),footprint)
-	draw_rect(rect,Color("292d39"),true)
-	draw_rect(rect.grow(-3),Color("454856"),false,2)
+	preload("res://scripts/world/B1WorldArt.gd").base(self,footprint)
 func update_player_occlusion(point: Vector2,active: bool,delta: float) -> void:
 	var local := to_local(point)
 	var overlap := active and local.y<0 and occlusion_rect.intersects(Rect2(local-Vector2(42,42),Vector2(84,84)))

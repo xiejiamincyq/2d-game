@@ -78,27 +78,29 @@ func take_damage(amount: float,_source: StringName = &"generic",_direction: Vect
 	return true
 
 func _draw() -> void:
-	# Quiet enamel pressure plate; only its real warning gains a bright border.
-	# Draw bounds do not change the receiver or the stepped danger radius.
-	var outline := Color("123b3b")
-	var accent := Color("35b8ac") if enabled else Color("82988b")
-	var warning := stage==Stage.WARNING
+	const Art = preload("res://scripts/world/B1WorldArt.gd")
+	const CORAL := Color("f27a4b")
+	var warning := stage == Stage.WARNING
+	var cooling := stage == Stage.COOLDOWN
+	var accent := Color("53c9c2") if enabled else Art.EDGE
 	if warning:
+		accent = CORAL
 		var progress := clampf(elapsed/WARNING_SECONDS,0,1)
-		draw_circle(Vector2.ZERO,trigger_radius,Color(0.95,0.48,0.29,0.14))
-		draw_arc(Vector2.ZERO,trigger_radius,0,TAU,48,outline,5,true)
-		draw_arc(Vector2.ZERO,trigger_radius,0,TAU,48,Color("f27a4b"),2.5,true)
-		draw_arc(Vector2.ZERO,trigger_radius-4,-PI/2,-PI/2+TAU*progress,48,Color("f3eddc"),2,true)
-	draw_circle(Vector2(0,3),20,Color(0.07,0.23,0.23,0.24))
-	var hull := PackedVector2Array([Vector2(-14,-10),Vector2(14,-10),Vector2(19,0),Vector2(14,12),Vector2(-14,12),Vector2(-19,0)])
-	draw_colored_polygon(hull,accent.darkened(0.25) if stage==Stage.COOLDOWN else Color("f3eddc"))
-	var border := hull.duplicate(); border.append(hull[0])
-	draw_polyline(border,outline,2.5,true)
-	draw_circle(Vector2(0,1),10,outline)
-	draw_circle(Vector2(0,0),7,Color("f27a4b") if warning else accent)
-	draw_line(Vector2(-4,0),Vector2(4,0),outline,2,true)
-	for x in [-13.0,13.0]: draw_circle(Vector2(x,0),1.5,outline)
-	if health!=null:
+		# Keep the exact hit radius on the outside. The pale fuse burns inside it.
+		draw_circle(Vector2.ZERO,trigger_radius,Color(CORAL,0.21))
+		draw_arc(Vector2.ZERO,trigger_radius,0,TAU,40,Art.INK,8)
+		draw_arc(Vector2.ZERO,trigger_radius,0,TAU,40,CORAL,4)
+		if progress > 0.0:
+			draw_arc(Vector2.ZERO,trigger_radius-5,-PI/2,-PI/2+TAU*progress,40,Color("fff1bd"),3)
+	elif cooling:
+		accent = Art.STEEL
+	Art.panel(self,Rect2(-20,-12,40,28),Art.STEEL,Art.LIGHT,2)
+	Art.slab(self,Rect2(-12,-10,24,22),Art.INK)
+	Art.slab(self,Rect2(-8,-6,16,14),accent,2)
+	draw_rect(Rect2(-4,-2,8,4),Art.DEEP)
+	for x in [-17,13]:
+		draw_rect(Rect2(x,-2,4,6),accent)
+	if health != null:
 		var fraction := clampf(health.current_health/health.max_health,0,1)
-		draw_rect(Rect2(-18,-19,36,6),outline)
-		draw_rect(Rect2(-16,-17,32*fraction,2),Color("9bd7bd"))
+		draw_rect(Rect2(-18,-20,36,6),Art.INK)
+		draw_rect(Rect2(-16,-18,32*fraction,2),Color("9bd7bd"))

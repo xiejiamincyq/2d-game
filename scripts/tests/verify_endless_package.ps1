@@ -22,17 +22,8 @@ foreach($rate in @(30,60,120)) {
     $argsCheck=@(PhysicsArgs $rate)
     if($argsCheck.Count -ne 2 -or $argsCheck[1] -cne ('--ticks='+$rate)) { throw 'Physics CLI argument contract failed' }
 }
-function SourceBank {
-    $bank=[ordered]@{}
-    foreach($dir in @('scripts','scenes','assets','themes')) {
-        foreach($file in Get-ChildItem -LiteralPath (Join-Path $taskRoot $dir) -Recurse -File | Sort-Object FullName) {
-            $relative=[IO.Path]::GetRelativePath($taskRoot,$file.FullName).Replace('\','/')
-            $bank[$relative]=(Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
-        }
-    }
-    foreach($relative in @('project.godot','export_presets.cfg')) { $bank[$relative]=(Get-FileHash -LiteralPath (Join-Path $taskRoot $relative)).Hash.ToLowerInvariant() }
-    return $bank
-}
+. (Join-Path $PSScriptRoot 'journey_source_bank.ps1')
+$taskBaseline = & (Join-Path $PSScriptRoot 'check_journey_baseline.ps1') -ProjectRoot $taskRoot -PassThru
 function Confirm-ScreenEvidence($run,[int]$checks) {
     $screenPath=Join-Path $run.views 'report.json'
     $screen=Get-Content -LiteralPath $screenPath -Raw -Encoding utf8 | ConvertFrom-Json
@@ -61,9 +52,15 @@ function Confirm-ScreenEvidence($run,[int]$checks) {
     foreach($width in $sizes) {
         $frames=@($screen.captures | Where-Object width -EQ $width)
         if(-not $frames.Count) { throw ('GPU evidence missing width '+$width) }
+        if($run.name -eq 'VerifyJourneyScreens') {
+            $pages=@($frames | ForEach-Object { $_.state })
+            foreach($key in @('new-cover','regions','guide-engineering','briefing','route','workshop','calibrated','carry-preview','shop-first')) {
+                if($key -cnotin $pages) { throw ('Missing journey view '+$key+' at '+$width) }
+            }
+        }
         if($run.name -eq 'VerifyCombatReadability') {
             $states=@($frames | ForEach-Object { $_.state })
-            foreach($key in @('paused-build','paused-engineering','shop-boss','defeat','boss-direction','collect-1','combo-12')) {
+            foreach($key in @('paused-build','paused-engineering','shop-boss','defeat','boss-direction','collect-1','combo-15')) {
                 if($key -cnotin $states) { throw ('Missing combat view '+$key+' at '+$width) }
             }
         }
@@ -71,7 +68,7 @@ function Confirm-ScreenEvidence($run,[int]$checks) {
     }
     return @{screenshots=$seen.Count;adapter=$screen.adapter;driver=$screen.driver;report_sha256=(Get-FileHash -LiteralPath $screenPath).Hash.ToLowerInvariant()}
 }
-$taskBank=SourceBank
+$taskBank=Get-JourneySourceBank $taskRoot
 New-Item -ItemType Directory -Path $taskCandidate,$taskEvidence | Out-Null
 $taskExe=Join-Path $taskCandidate 'five-minute-overdrive.exe'
 $taskPack=Join-Path $taskCandidate 'five-minute-overdrive.pck'
@@ -79,24 +76,24 @@ $taskPack=Join-Path $taskCandidate 'five-minute-overdrive.pck'
 $taskExit=$LASTEXITCODE
 $taskText=Get-Content -LiteralPath (Join-Path $taskEvidence 'export.log') -Raw
 if($taskExit -ne 0 -or $taskText -match $taskForbidden -or -not (Test-Path -LiteralPath $taskExe) -or -not (Test-Path -LiteralPath $taskPack)) { throw "Export failed exit=$taskExit" }
-foreach($path in @('res://scripts/tests/','res://scripts/art/','res://assets/art/source/','res://docs/')) { if($taskText.Contains($path)) { throw ('Author source exported: '+$path) } }
+foreach($path in @('res://scripts/tests/','res://scripts/art/','res://assets/art/source/','res://docs/','res://tmp/','res://build/')) { if($taskText.Contains($path)) { throw ('Author source exported: '+$path) } }
 if((Get-Item -LiteralPath $taskPack).Length -le 0 -or (Get-Item -LiteralPath $taskPack).Length -gt 30MB) { throw 'PCK size budget failed' }
 $taskPackHash=(Get-FileHash -LiteralPath $taskPack).Hash.ToLowerInvariant()
 $taskExeHash=(Get-FileHash -LiteralPath $taskExe).Hash.ToLowerInvariant()
-$taskNames=@('AutoAttackTest','CampaignLoopRulesTest','CampaignLoopIntegrationTest','CampaignLoopCapacityTest','CampaignSixChapterCarryFlowTest','CampaignCarrySettlementUITest','CampaignTerrainDestructionTest','CampaignTerrainProjectileTest','CampaignStepTrapIntegrationTest','CampaignStepTrapPhysicsTest','ProjectileFirstImpactTest','GrenadeTerrainTest','LaserTerrainTest','AoeTerrainTest','MobilityTerrainTest','EnemyTerrainAttackTest','ArchivePageWidthTest')
+$taskNames=@('AutoAttackTest','JourneyOverdriveTest','B1BossPresentationTest','JourneyBossTacticsTest','B1ShopPresentationTest','B1WorldArtTest','CampaignLoopRulesTest','CampaignLoopIntegrationTest','CampaignLoopCapacityTest','CampaignSixChapterCarryFlowTest','CampaignCarrySettlementUITest','CampaignTerrainDestructionTest','CampaignTerrainProjectileTest','CampaignStepTrapIntegrationTest','CampaignStepTrapPhysicsTest','ProjectileFirstImpactTest','GrenadeTerrainTest','LaserTerrainTest','AoeTerrainTest','MobilityTerrainTest','EnemyTerrainAttackTest','ArchivePageWidthTest')
 $taskNames+=@('CampaignFieldGuideTest','CampaignJourneyRecoveryTest','CampaignRecoveryMenuTest','CampaignCloseFailureTest','CampaignBossCloseTest','CampaignOfferSeedTest',
               'CampaignSettlementSlotsTest','CampaignSettlementExhaustionTest','ChapterDecisionTest','ChapterBriefingFlowTest','ChapterRewardRetryTest','ChapterBuildGuideTest',
               'ChapterCombatFeedbackTest','ChapterDamageRecapTest','ChapterBurnFlashTest','NurseryChapterTest','CampaignPendingRewardRecoveryTest',
               'BossEntranceIndicatorTest','NurseryEncounterTest','NurseryReinforcementTest',
               'FoundryChapterTest','SaltChapterTest','ArchiveChapterTest','EchoChapterTest','RiftChapterTest','GameplayDescriptionsTest')
 $taskRuns=@()
+$taskRuns+=@{name='VerifyEndlessPackedResources';source='scripts/art/VerifyEndlessPackedResources.gd';marker='VerifyEndlessPackedResources';extra=@()}
 foreach($name in $taskNames) { $taskRuns+=@{name=$name;source='scripts/tests/'+$name+'.gd';marker=$name;extra=@()} }
 foreach($rate in @(30,60,120)) { $taskRuns+=@{name='CampaignFirstBossSeedEmissionRegression_'+$rate;source='scripts/tests/CampaignFirstBossSeedEmissionRegression.gd';marker='CampaignFirstBossSeedEmissionRegression';extra=@(PhysicsArgs $rate)} }
 foreach($rate in @(30,60,120)) {
     $taskRuns+=@{name='PlayerCrowdedCornerTest_'+$rate;source='scripts/tests/PlayerCrowdedCornerTest.gd';marker='PlayerCrowdedCornerTest';extra=@('--',('--physics-hz='+$rate));fixed=$rate}
 }
 $taskRuns+=@{name='ChapterDashReadabilityTest';source='scripts/tests/ChapterDashReadabilityTest.gd';marker='ChapterDashReadabilityTest';extra=@();fixed=60}
-$taskRuns+=@{name='VerifyEndlessPackedResources';source='scripts/art/VerifyEndlessPackedResources.gd';marker='VerifyEndlessPackedResources';extra=@()}
 $taskRuns+=@{name='VerifyEndlessPackedViews';source='scripts/art/VerifyEndlessPackedViews.gd';marker='VerifyEndlessPackedViews';extra=@('--',$taskViews,$taskPackHash);gpu=$true;views=$taskViews}
 $taskRuns+=@{name='VerifyJourneyScreens';source='scripts/art/VerifyJourneyScreens.gd';marker='VerifyJourneyScreens';extra=@('--',$taskJourney,$taskPackHash);gpu=$true;views=$taskJourney}
 $taskRuns+=@{name='VerifyCombatReadability';source='scripts/art/VerifyCombatReadability.gd';marker='VerifyCombatReadability';extra=@('--',$taskCombat,$taskPackHash);gpu=$true;views=$taskCombat;fixed=30}
@@ -136,8 +133,8 @@ try {
     if($taskStartupExit -ne 0 -or (Get-Content -LiteralPath (Join-Path $taskEvidence 'exe-startup.log') -Raw) -match $taskForbidden) { throw ('Release EXE startup failed: '+$taskStartupExit) }
 } finally { $env:VERIFY_JOURNEY_PCK=$priorPack; Pop-Location }
 if((Get-FileHash -LiteralPath $taskPack).Hash.ToLowerInvariant() -ne $taskPackHash -or (Get-FileHash -LiteralPath $taskExe).Hash.ToLowerInvariant() -ne $taskExeHash) { throw 'Candidate bytes changed during verification' }
-$taskAfter=SourceBank
+$taskAfter=Get-JourneySourceBank $taskRoot
 if(($taskBank | ConvertTo-Json -Depth 5 -Compress) -cne ($taskAfter | ConvertTo-Json -Depth 5 -Compress)) { throw 'Source changed during package verification' }
-$taskReport=[ordered]@{schema=1;passed=$true;exe=$taskExe;exe_sha256=$taskExeHash;pck=$taskPack;pck_sha256=$taskPackHash;pck_bytes=(Get-Item -LiteralPath $taskPack).Length;source_bank=$taskBank;results=$taskResults;exe_startup_actual_exit=$taskStartupExit;gpu_report=(Join-Path $taskViews 'report.json');scope='Same compiled PCK behavior via editor engine with external byte-exact fixtures; release EXE startup separately. Controlled GPU views require human/agent inspection; not natural victories, OS input or performance acceptance.'}
+$taskReport=[ordered]@{schema=1;passed=$true;baseline=$taskBaseline;exe=$taskExe;exe_sha256=$taskExeHash;pck=$taskPack;pck_sha256=$taskPackHash;pck_bytes=(Get-Item -LiteralPath $taskPack).Length;source_bank=$taskBank;results=$taskResults;exe_startup_actual_exit=$taskStartupExit;gpu_report=(Join-Path $taskViews 'report.json');scope='Same compiled PCK behavior via editor engine with external byte-exact fixtures; release EXE startup separately. Controlled GPU views require human/agent inspection; not natural victories, OS input or performance acceptance.'}
 $taskReport | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $taskEvidence 'package-report.json') -Encoding utf8
 Write-Output ('ENDLESS PACKAGE PASS: '+$taskResults.Count+' fixtures, EXE startup exit='+$taskStartupExit+', PCK SHA256='+$taskPackHash)

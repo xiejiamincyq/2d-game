@@ -52,6 +52,20 @@ func run() -> void:
 		check(not ui.carry_selector.visible and not ui.replay_button.disabled and not ui.return_button.disabled, "rewarded replay blocked or grants duplicate choice")
 		check(ui.replay_button.text == "重玩本关卡" and ui.return_button.text.contains("返回帐篷"), "wrong requested button copy")
 	var empty: Array[Dictionary] = []
+	# ChapterRun may display the saved receipt before later listeners run.
+	# All observers of this one click must receive the same chosen card.
+	var receipts: Array[String] = []
+	ui.present_chapter_clear(1, choices, 57, false)
+	ui.carry_choice_requested.connect(func(_id: String) -> void:
+		ui.present_chapter_clear(1, empty, 57, true)
+	)
+	ui.carry_choice_requested.connect(func(id: String) -> void: receipts.append(id))
+	ui.carry_selector.select(1)
+	ui.carry_selector.item_selected.emit(1)
+	ui.confirm_button.pressed.emit()
+	ui.confirm_button.pressed.emit()
+	check(observed.choice == "damage" and not ui.confirm_panel.visible, "saved receipt did not replace the preview")
+	check(receipts == ["damage"], "synchronous receipt lost or duplicated the confirmed card: " + str(receipts))
 	ui.call("present_chapter_clear", 6, empty, 12, false)
 	check(not ui.next_button.visible and not ui.return_button.disabled and not ui.carry_selector.visible, "no eligible ability softlocks sixth chapter")
 	ui.call("present_chapter_clear", 1, choices, 57, false)

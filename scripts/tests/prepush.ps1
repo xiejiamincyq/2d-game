@@ -21,6 +21,9 @@ $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $failures = [System.Collections.Generic.List[string]]::new()
 
+# Ensure this checkout carries the actual journey and its gameplay gates.
+& (Join-Path $PSScriptRoot 'check_journey_baseline.ps1') -ProjectRoot $projectRoot
+
 # --- Check 1: whitespace errors -------------------------------------------
 foreach ($scope in @(@("worktree", @("diff", "--check")), @("staged", @("diff", "--cached", "--check")))) {
     $scopeName = $scope[0]

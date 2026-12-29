@@ -156,7 +156,7 @@ func _run() -> void:
 	var definitions := preload("res://scripts/campaign/ChapterRunDefinitions.gd")
 	for area in range(1, 7):
 		var policy: Dictionary = definitions.get_definition(area)
-		check("补给后进入首领前整备" in policy.route and policy.risk_name in policy.route, "both routes describe the next step in area %d" % area)
+		check("补给后进入首领前整备" in policy.route and policy.risk_name in policy.route and "工坊" in policy.route, "all routes describe the next step in area %d" % area)
 	await _journey(false, Vector2i(960, 540))
 	await _journey(true, Vector2i(1280, 720))
 	if not failures:

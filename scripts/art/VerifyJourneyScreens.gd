@@ -11,7 +11,7 @@ const ChapterUI = preload("res://scripts/ui/ChapterRunUI.gd")
 const SIZES := [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]
 const DASH := {"dash_cooldown": 4, "dash_impact": 4}
 const REQUIRED := [
-	"new-cover", "guide-engineering", "recovery-blocked", "recovery-preview", "restored-cover",
+	"new-cover", "regions", "briefing", "route", "workshop", "calibrated", "guide-engineering", "recovery-blocked", "recovery-preview", "restored-cover",
 	"guide-inherited", "guide-one-prerequisite", "carry-pending", "carry-preview", "carry-saved",
 	"shop-first", "shop-first-claimed", "shop-sparse", "shop-sparse-claimed",
 ]
@@ -72,6 +72,9 @@ func run() -> void:
 		await fresh(stem + "-new")
 		await clear_view()
 		if failures.is_empty():
+			await route(stem + "-route")
+			await clear_view()
+		if failures.is_empty():
 			await recovery(stem + "-pending")
 			await clear_view()
 		if failures.is_empty():
@@ -104,7 +107,7 @@ func run() -> void:
 			"driver_sha256": FileAccess.get_sha256(get_script().resource_path),
 			"adapter": RenderingServer.get_video_adapter_name(), "driver": RenderingServer.get_current_rendering_driver_name(),
 			"captures": captures, "actions": actions, "observations": observations,
-			"scope": "Compiled PCK GPU subviewports. Godot mouse/key events, synthetic profiles only. Real Main to chapter pending claim. First shops use standalone production Player + UpgradeSystem + chapter UI with 24 coins added, without combat or director. Not human input or playthrough evidence.",
+			"scope": "Compiled PCK GPU subviewports. Godot mouse/key events, synthetic profiles only. Real Main to chapter pending claim. Route checks use a live chapter with controlled lethal hits before real reward choices. First shops use standalone production Player + UpgradeSystem + chapter UI with 24 coins added, without combat or director. Not human input or playthrough evidence.",
 		}, "\t"))
 		file.flush()
 		if file.get_error() != OK:
@@ -204,9 +207,19 @@ func fresh(path: String) -> void:
 	var files := DirAccess.get_files_at(sandbox)
 	var main: Node = await enter_tent(path)
 	var menu: Control = main.ui.start_screen
+	var version := str(ProjectSettings.get_setting("application/config/version"))
+	check(menu._kicker.text.contains(version) and main.get_window().title.contains(version), "menu and window match the running build")
+	var panel := menu.cover_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	check(panel != null and panel.bg_color.is_equal_approx(Color("180829")), "opaque plum menu surface")
+	check(panel != null and panel.border_color.is_equal_approx(Color("b996da")) and panel.border_width_left >= 3, "cover uses the shared B1 pixel border")
 	check(main.campaign_storage_ok and menu.start_button.text.contains("开始旅程") and menu.start_button.has_focus(), "new player primary action")
 	check(menu._cover_notice.text.contains("继承") and menu._cover_notice.text.contains("金币") and menu._cover_notice.text.contains("下一轮"), "onboarding explains carry, currency and loops")
 	await capture("new-cover", menu.get_active_controls() + [menu._cover_notice])
+	await click(menu.regions_button)
+	await click(menu.chapter_buttons[5])
+	check(menu.launch_button.disabled and menu.selected_chapter == 6, "inspect locked region without unlocking it")
+	await capture("regions", menu.get_active_controls())
+	await click(menu.back_button)
 	await click(menu.journal_button)
 	if not check(menu.page == menu.Page.JOURNAL and menu.back_button.has_focus(), "open field guide"):
 		return
@@ -224,6 +237,48 @@ func fresh(path: String) -> void:
 	await capture("guide-engineering", menu.get_active_controls())
 	await key(KEY_ESCAPE)
 	check(menu.page == menu.Page.COVER and menu.start_button.has_focus() and DirAccess.get_files_at(sandbox) == files, "read-only guide and Esc")
+
+func route(path: String) -> void:
+	var chapter: Node = preload("res://scenes/campaign/nursery_chapter.tscn").instantiate()
+	chapter.campaign_store_path = path
+	chapter.run_seed = 521
+	chapter.audio_enabled = false
+	view.add_child(chapter)
+	var director: Node = chapter.director
+	var ui: Node = chapter.ui
+	chapter.player.advance_entrance(2.0)
+	chapter.player.set_physics_process(false)
+	director.set_process(false)
+	await capture("briefing", [ui.flow_panel, ui.trail, ui.flow_description, ui.proceed_button, ui.details_button, ui.return_button])
+	await click(ui.proceed_button)
+	var screen: Control = ui.settlement_screen
+	for pick in [0, 2]:
+		if not check(director.state == director.State.COMBAT and not paused, "enter encounter"):
+			return
+		for step in 120:
+			director._process(0.25)
+			if director.spawn_queue.is_empty() and director.active_portals.is_empty():
+				break
+		for enemy in director.get_active_enemies().duplicate():
+			enemy.take_damage(1e9, &"controlled_fixture")
+		await settle()
+		director._process(0)
+		director._process(3.1)
+		await settle()
+		if not check(director.state == director.State.REWARD and paused, "real encounter reward"):
+			return
+		await click(screen.offer_buttons[pick])
+		await click(screen.close_button)
+	if not check(director.state == director.State.ROUTE and ui.supply_button.has_focus(), "safe route focus"):
+		return
+	await capture("route", [ui.flow_panel, ui.trail, ui.flow_description, ui.return_button] + ui.trail.nodes)
+	await click(ui.workshop_button)
+	await capture("workshop", [ui.flow_panel, ui.trail, ui.flow_description, ui.return_button] + ui.trail.family_nodes)
+	check(ui.trail.family_nodes[0].text.contains("榴弹协议"), "forecast evolution")
+	await key(KEY_ENTER)
+	check(director.route == &"workshop" and screen.current_offers[0].id == "orbital_storm", "actual evolution after calibration")
+	await capture("calibrated", [screen.panel, screen.offer_buttons[0], screen.close_button])
+	check(not FileAccess.file_exists(path + ".journey"), "no implicit save while choosing route")
 
 func inspect_card(guide: Control, title: String) -> void:
 	for card: Button in guide.cards:

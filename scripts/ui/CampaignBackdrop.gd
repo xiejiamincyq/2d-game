@@ -4,8 +4,11 @@ extends Control
 const Pixel = preload("res://scripts/ui/PixelUI.gd")
 const HERO = preload("res://assets/art/actors/b1/player.png")
 const RIFLE = preload("res://assets/art/actors/b1/rifle.png")
-const SPROUT = preload("res://assets/art/actors/b1/scrapper.png")
-const BRUISER = preload("res://assets/art/actors/b1/bruiser.png")
+const Region = preload("res://scripts/ui/CampaignRegionIcon.gd")
+var chapter := 1:
+	set(value):
+		chapter = clampi(value, 1, 6)
+		queue_redraw()
 const INK := Pixel.INK
 const WALL := Color("2c1849")
 const FLOOR := Color("61408a")
@@ -54,8 +57,8 @@ func _draw() -> void:
 		_box(i * 112 - 23, 45, 46, 3, DEEP)
 	_box(-half_width, -half_height, half_width - 28, half_height + 39, Color("180829ee"))
 	_box(-28, -half_height, 2, half_height + 39, DEEP)
-	_tank(4, SPROUT)
-	_tank(109, BRUISER)
+	_tank(4, Region.actor_art(chapter, 0))
+	_tank(109, Region.actor_art(chapter, 1))
 	_box(33,-63,47,94,INK)
 	_box(35,-61,43,88,METAL)
 	_box(37,-58,39,80,WALL)

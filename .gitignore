@@ -8,6 +8,14 @@ tmp/
 .superpowers/art-pipeline-evidence/
 .superpowers/sdd/
 
+# Godot regenerates these sidecars for archived, external test drivers.
+# Runtime scripts keep their versioned UIDs.
+/docs/art/previews/campaign/endless-final-pck-v1/first_boss_seed_fixture.gd.uid
+/docs/performance/campaign-endless-dense-v[12]/DenseInputGate.gd.uid
+/docs/performance/campaign-endless-dense-v[12]/ProbeEcho.gd.uid
+/docs/performance/campaign-endless-dense-v[12]/ProbeFoundry.gd.uid
+/docs/performance/campaign-endless-dense-v[12]/ProbeNursery.gd.uid
+
 # Downloaded at runtime by the third-party image prompt skill.
 .agents/skills/ai-image-prompts-skill/references/*.json
 .agents/skills/ai-image-prompts-skill/references/.last-updated

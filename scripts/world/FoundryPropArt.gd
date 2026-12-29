@@ -1,44 +1,94 @@
 extends Node2D
-## Original matte cut-paper foundry. Static furnace glow is not an active hazard.
-const INK := Color("171f25")
+## Restrained copper detailing, with heat kept behind the furnace grille.
+const Art = preload("res://scripts/world/B1WorldArt.gd")
+const FIREBOX := [
+	"......#########......",
+	"....##ggwwwwwgg##....",
+	"..##gggrrrrrrrggg##..",
+	".#ggrr#########rrgg#.",
+	"#ggrr#oooyyyooo#rrgg#",
+	"#grr#ooyooyoyyoo#rrg#",
+	"#rr#ooyoyygoyoyoo#rr#",
+	"#rf#yyoyyyyoyyyyy#fr#",
+	"#rf#yyyywwwwwyyyy#fr#",
+	"#ff#wwwwwwwwwwwww#ff#",
+	"#ff###############ff#",
+	"#rfgggggggggggggggfr#",
+	".###################.",
+]
+const IRON := [
+	"......####....",
+	".....#geee#...",
+	"....#glesse#..",
+	"..##glesdss#..",
+	".#geeeed##s#..",
+	"#gelss##ee#d#.",
+	"#eess#geess#d#",
+	"#sdd#gesdsdd##",
+	".#s#ssdd#dd#..",
+	"..#########...",
+]
+const VALVE := [
+	"....#####....",
+	"..##gwwgg##..",
+	".#gggrrrggg#.",
+	".#gr#fgf#rg#.",
+	"#gg#.#g#.#gg#",
+	"#grf##e##frg#",
+	"#grggeleggrg#",
+	"#grf##s##frg#",
+	"#gg#.#g#.#gg#",
+	".#gr#fgf#rg#.",
+	".#rggrrrggr#.",
+	"..##rgggr##..",
+	"....#####....",
+]
+
 var footprint := Vector2.ZERO
 var kind: StringName
 func configure(size: Vector2,role: StringName) -> void:
 	footprint = size
 	kind = role
 	queue_redraw()
-func _polygon(points: PackedVector2Array,color: Color) -> void:
-	draw_colored_polygon(points,color)
-	points.append(points[0])
-	draw_polyline(points,INK,3,true)
+
 func _draw() -> void:
 	var w := footprint.x
 	var h := footprint.y
+	Art.panel(self,Rect2(-w/2,-h,w,h),Art.STEEL,Art.EDGE)
 	match kind:
 		&"pipe_bank":
-			preload("res://scripts/world/B1Deck.gd").draw_station(self, footprint, kind)
+			for y in [-h*0.78,-h*0.41]:
+				Art.panel(self,Rect2(-w/2,y-14,w,28),Color("975050"),Art.GOLD)
+			for x in [-w/2+10,0,w/2-10]:
+				Art.panel(self,Rect2(x-10,-h-4,20,h),Art.EDGE,Art.LIGHT)
+				Art.screw(self,Vector2(x,-h+8))
+				Art.screw(self,Vector2(x,-16))
+			Art.stamp(self,VALVE,Vector2(0,-h*0.5))
 		&"furnace":
-			draw_rect(Rect2(-w*0.27,-h-30,w*0.25,42),Color("73766b"))
-			draw_rect(Rect2(-w*0.27,-h-30,w*0.25,42),INK,false,3)
-			draw_rect(Rect2(-w*0.30,-h-34,w*0.31,10),Color("9b987d"))
-			draw_rect(Rect2(-w*0.30,-h-34,w*0.31,10),INK,false,3)
-			_polygon(PackedVector2Array([Vector2(-w*0.42,-8),Vector2(-w*0.46,-h*0.76),Vector2(-w*0.32,-h+2),Vector2(w*0.32,-h+2),Vector2(w*0.46,-h*0.76),Vector2(w*0.42,-8)]),Color("72796d"))
-			draw_rect(Rect2(-w*0.25,-h*0.77,w*0.5,h*0.55),INK)
-			draw_rect(Rect2(-w*0.21,-h*0.72,w*0.42,h*0.45),Color("6f513c"))
-			draw_rect(Rect2(-w*0.14,-h*0.65,w*0.28,h*0.26),Color("aa784f"))
-			for column in 4:
-				var x := -w*0.20+column*w*0.133
-				draw_line(Vector2(x,-h*0.74),Vector2(x,-h*0.26),INK,4)
-			for side in [-1,1]:
-				draw_circle(Vector2(side*w*0.32,-h*0.43),6,Color("b5a681"))
-				draw_circle(Vector2(side*w*0.32,-h*0.43),2,INK)
-			draw_line(Vector2(-w*0.30,-h*0.14),Vector2(w*0.30,-h*0.14),INK,4)
+			for x in [-w*0.32,w*0.32]:
+				Art.panel(self,Rect2(x-16,-h-28,32,94),Color("7c4651"),Art.GOLD)
+				Art.panel(self,Rect2(x-24,-h-34,48,24),Art.STEEL,Art.EDGE)
+				draw_rect(Rect2(x-10,-h-24,20,6),Art.INK)
+				for i in 3:
+					draw_rect(Rect2(x-12,-h+i*16,24,6),Color("bb6d50"))
+			Art.panel(self,Rect2(-w/2+4,-h+40,w-8,h-56),Color("633b52"),Color("bc7555"))
+			Art.stamp(self,FIREBOX,Vector2(0,-62),6)
+			for x in [-36,-12,12,36]:
+				draw_rect(Rect2(x-4,-80,8,44),Art.DEEP)
+			for x in [-w/2+16,w/2-16]:
+				for y in [-h+56,-36]:
+					Art.screw(self,Vector2(x,y))
 		&"slag_stack":
-			_polygon(PackedVector2Array([Vector2(-w*0.44,-6),Vector2(-w*0.46,-h*0.61),Vector2(-w*0.30,-h*0.85),Vector2(w*0.34,-h*0.85),Vector2(w*0.45,-h*0.60),Vector2(w*0.42,-6)]),Color("82705c"))
-			for index in 3:
-				var x := -w*0.24+index*w*0.24
-				_polygon(PackedVector2Array([Vector2(x-18,-h*0.78),Vector2(x-22,-h-12),Vector2(x-5,-h-28),Vector2(x+17,-h-8),Vector2(x+18,-h*0.77)]),Color("6c7771"))
-			for y in [-h*0.6,-h*0.25]:
-				draw_line(Vector2(-w*0.44,y),Vector2(w*0.43,y),INK,4)
-			for x in [-w*0.30,w*0.30]:
-				draw_line(Vector2(x,-h*0.84),Vector2(x,-8),Color("ac956b"),5)
+			draw_rect(Rect2(-w/2+8,-h+8,w-16,h-52),Art.DEEP)
+			var offset := posmod(roundi(global_position.x),3)
+			for row in 2:
+				for column in 3:
+					var x := (column-1)*36
+					var y := -h+12+row*36+((column+offset)%3)*8
+					Art.stamp(self,IRON,Vector2(x,y),4,(row+column)%2==0)
+			Art.panel(self,Rect2(-w/2,-44,w,40),Color("844757"),Color("d98756"))
+			for x in [-w*0.32,w*0.32]:
+				Art.panel(self,Rect2(x-10,-52,20,48),Art.STEEL,Art.EDGE)
+				Art.screw(self,Vector2(x,-28))
+			for i in [-1,0,1]:
+				draw_rect(Rect2(i*16-4,-32,8,12),Art.INK)

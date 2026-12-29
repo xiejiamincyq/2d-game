@@ -3,6 +3,9 @@ extends PanelContainer
 
 signal controls_changed
 
+const TreeBoard = preload("res://scripts/ui/JourneyBuildTree.gd")
+const Icons = preload("res://scripts/ui/B1ShopIcons.gd")
+const Pixel = preload("res://scripts/ui/PixelUI.gd")
 const Growth = preload("res://scripts/systems/UpgradeSystem.gd")
 const Paper = preload("res://scripts/ui/CampaignMenuTheme.gd")
 const ACCENT := Color("ffd981")
@@ -17,7 +20,8 @@ var rule: Label
 var family := ""
 var selection: Dictionary = {}
 var _catalog: Array[Dictionary] = []
-var _grid: GridContainer
+var board: TreeBoard
+var _hero: TextureRect
 var _labels: Dictionary = {}
 var _family_cards: Array[Dictionary] = []
 var _counts: Dictionary = {}
@@ -27,6 +31,7 @@ var _evolution := ""
 var _boss_started := false
 
 func _ready() -> void:
+	add_theme_stylebox_override("panel", Pixel.frame(Pixel.LILAC, Pixel.INK, 14))
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_SHRINK_BEGIN
 	var growth := Growth.new()
@@ -47,32 +52,40 @@ func _ready() -> void:
 	toolbar.add_theme_constant_override("separation", 10)
 	content.add_child(toolbar)
 	for id in Growth.FAMILY_IDS:
-		tabs.append(_button(toolbar, _select_family.bind(id)))
+		var tab := _button(toolbar, _select_family.bind(id))
+		tab.icon = Pixel.glyph(id, TreeBoard.TINT[id], 2)
+		tab.add_theme_font_size_override("font_size", 16)
+		tabs.append(tab)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
+	row.add_theme_constant_override("separation", 16)
 	content.add_child(row)
-	_grid = GridContainer.new()
-	_grid.columns = 2
-	_grid.custom_minimum_size.x = 406
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 8)
-	row.add_child(_grid)
+	board = TreeBoard.new()
+	row.add_child(board)
 	for i in max_count:
-		var card := _button(_grid, _inspect.bind(i))
-		card.add_theme_font_size_override("font_size", 16)
+		var card := _button(board, _inspect.bind(i))
 		card.focus_entered.connect(_inspect.bind(i))
 		cards.append(card)
 	var notes := VBoxContainer.new()
 	notes.add_theme_constant_override("separation", 10)
 	notes.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(notes)
-	heading = _text(notes, 21)
-	details = _text(notes, 17)
-	rule = _text(notes, 16)
+	var headline := HBoxContainer.new()
+	headline.add_theme_constant_override("separation", 10)
+	notes.add_child(headline)
+	_hero = TextureRect.new()
+	_hero.custom_minimum_size = Vector2(48, 48)
+	_hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hero.texture_filter = Control.TEXTURE_FILTER_NEAREST
+	headline.add_child(_hero)
+	heading = _text(headline, 20)
+	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	details = _text(notes, 16)
+	rule = _text(notes, 15)
 	rule.add_theme_color_override("font_color", ACCENT)
 	summary = _text(content, 16)
 
-func _button(parent: Container, action: Callable) -> Button:
+func _button(parent: Control, action: Callable) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size.y = 44
 	button.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -88,7 +101,6 @@ func _text(parent: Container, font_size: int) -> Label:
 	return label
 
 func set_build(counts: Dictionary) -> void:
-	_grid.custom_minimum_size.y = 0
 	_run_levels.clear()
 	_inherited.clear()
 	_evolution = ""
@@ -117,9 +129,6 @@ func set_run_build(inherited: Dictionary, counts: Dictionary, levels: Dictionary
 	_run_levels = levels.duplicate()
 	_evolution = evolution
 	_boss_started = boss_started
-	# Keep the tabs stationary when switching to the taller engineering list.
-	var rows := ceili(float(cards.size()) / _grid.columns)
-	_grid.custom_minimum_size.y = rows * cards[0].custom_minimum_size.y + (rows - 1) * _grid.get_theme_constant("v_separation")
 	var first := Growth.FAMILY_IDS[0]
 	for i in Growth.FAMILY_IDS.size():
 		var id := Growth.FAMILY_IDS[i]
@@ -167,7 +176,7 @@ func _select_family(id: String) -> void:
 		var badge := "进化" if entry.kind == "evolution" else "%d/%d" % [current, entry.max_rank]
 		if not _run_levels.is_empty():
 			if entry.kind == "evolution":
-				summary.text = _progress(entry) + "\n本关构筑   /   只有免费领取才提升流派等级。   /   空格或 Esc 返回暂停"
+				summary.text = _progress(entry) + "\n本关构筑   /   免费选牌或工坊专精提升流派等级。   /   空格或 Esc 返回暂停"
 				if entry.id == _evolution:
 					badge = "已进化"
 					first_gain = i
@@ -178,7 +187,8 @@ func _select_family(id: String) -> void:
 					badge = "继承%d +%d" % [base, current - base] if base > 0 else "新增 %d" % current
 					if first_gain < 0:
 						first_gain = i
-		cards[i].text = "%s  ·  %s" % [entry.label, badge]
+		cards[i].text = "%s\n%s" % [entry.label, badge]
+	board.configure(id, _family_cards, cards, _counts, int(_run_levels.get(id, 1)))
 	_inspect(first_gain if first_gain >= 0 else maxi(0, first))
 	controls_changed.emit()
 
@@ -191,9 +201,10 @@ func _mark(button: Button, selected: bool) -> void:
 func _inspect(index: int) -> void:
 	if index >= _family_cards.size():
 		return
-	for i in cards.size():
-		_mark(cards[i], i == index)
 	selection = _family_cards[index]
+	board.inspect(selection.id)
+	_hero.texture = Icons.icon(selection.id)
+	heading.add_theme_color_override("font_color", TreeBoard.TINT[family])
 	var level := int(_counts.get(selection.id, 0))
 	var ultimate: bool = selection.kind == "evolution"
 	var rank := "局内进化" if ultimate else "已继承 %d/%d" % [level, selection.max_rank]
@@ -220,12 +231,10 @@ func _inspect(index: int) -> void:
 	elif ultimate:
 		rule.text += "\n首领前，流派达到 %d 级才有机会出现。符合条件的最高等级流派提供一张进化牌。本关有效，不继承。" % Growth.CHAPTER_EVOLUTION_MIN_FAMILY_LEVEL
 	else:
-		rule.text += "\n继承所需的前置能力须已带入本关。流派每关从 1 级开始，免费领取才提升流派等级。"
+		rule.text += "\n继承所需的前置能力须已带入本关。流派每关从 1 级开始，免费选牌或工坊专精升 1 级。"
 
 func focus_targets() -> Array[Control]:
 	var result: Array[Control] = []
 	result.append_array(tabs)
-	for card in cards:
-		if card.visible:
-			result.append(card)
+	result.append_array(board.focus_order())
 	return result

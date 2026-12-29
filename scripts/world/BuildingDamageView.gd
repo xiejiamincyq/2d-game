@@ -1,7 +1,7 @@
 extends Node2D
-## Original code-native feedback in the existing ink/cream/mint language.
+## B1 ink and stepped cracks share the obstacle's four-unit grid.
 ## Child-only drawing: never modulate, displace or resize the physical owner.
-const INK:=Color("123b3b")
+const INK:=Color("180e2e")
 const PAPER:=Color("f3eddc")
 const MINT:=Color("9bd7bd")
 const FLASH_SECONDS:=0.08
@@ -50,17 +50,30 @@ func _draw_bar() -> void:
 
 func draw_health_bar(canvas: Node2D) -> void:
 	canvas.draw_rect(bar_rect,INK)
-	canvas.draw_rect(Rect2(bar_rect.position+Vector2.ONE,Vector2(54,4)),Color("36524a"))
+	canvas.draw_rect(Rect2(bar_rect.position+Vector2.ONE,Vector2(54,4)),Color("453665"))
 	canvas.draw_rect(Rect2(bar_rect.position+Vector2.ONE,Vector2(54*health_ratio,4)),MINT if health_ratio>0.25 else PAPER)
 
 func _draw() -> void:
 	if flash_remaining>0:
 		var inset:=minf(2,minf(solid_rect.size.x,solid_rect.size.y)*0.2)
-		draw_rect(solid_rect.grow(-inset),Color(PAPER,flash_remaining/FLASH_SECONDS*0.8),false,2)
-	var safe:=solid_rect.grow(-minf(6,minf(solid_rect.size.x,solid_rect.size.y)*0.2))
+		draw_rect(solid_rect.grow(-inset),Color(PAPER,flash_remaining/FLASH_SECONDS*0.8),false,4)
+	# Fractures start at the lip. Long basins and bookcases keep their
+	# centres clear, even when multiple edges have failed.
+	if damage_level == 0:
+		return
+	var tall := solid_rect.size.y > solid_rect.size.x
+	var inset := minf(16.0,minf(solid_rect.size.x,solid_rect.size.y)*0.5)
+	var safe := solid_rect.grow(-inset)
 	for index in damage_level:
-		var center:=solid_rect.get_center()+Vector2((index-1)*solid_rect.size.x*0.23,(index%2)*solid_rect.size.y*0.15)
-		var points:=PackedVector2Array()
-		for offset in [Vector2(-9,-14),Vector2(-2,-3),Vector2(-5,3),Vector2(8,13)]: points.append((center+offset).clamp(safe.position,safe.end))
-		draw_polyline(points,INK,3,true)
-		draw_polyline(points,Color(PAPER,0.65),1,true)
+		var along: float = [0.21,0.72,0.48][index]
+		var edge := 1.0 if index == 1 else 0.0
+		var anchor := Vector2(edge,along) if tall else Vector2(along,edge)
+		var center := safe.position+anchor*safe.size
+		for cell in [Vector2(-2,-3),Vector2(-1,-2),Vector2(0,-1),Vector2(1,-2),
+				Vector2(-1,0),Vector2(-1,1),Vector2(0,2),Vector2(1,3)]:
+			var offset: Vector2 = cell * (4 if index == 0 else -4)
+			if tall:
+				offset = Vector2(offset.y,offset.x)
+			var at := (center+offset).snapped(Vector2.ONE*2)
+			draw_rect(Rect2(at-Vector2(2,2),Vector2(6,6)),INK)
+			draw_rect(Rect2(at+Vector2(2,-2),Vector2(2,4)),Color(PAPER,0.65))

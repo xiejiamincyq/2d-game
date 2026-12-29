@@ -1,6 +1,6 @@
 extends Node2D
-## Original quiet off-map paper. Render only: no input, physics or navigation.
-const PALETTES := [Color("243b30"),Color("303637"),Color("35494b"),Color("253b3a"),Color("302b3b"),Color("202b40")]
+## Quiet off-map backing, one recess colour per chapter. Render only: no input, physics or navigation.
+const PALETTES := [Color("211733"),Color("251829"),Color("162538"),Color("27172b"),Color("241a35"),Color("14172e")]
 var bounds := Rect2()
 var paper_color := Color()
 

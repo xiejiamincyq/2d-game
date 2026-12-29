@@ -47,6 +47,14 @@ func _create_boss_visual() -> void:
 	native_visual.get_node("Facing/Skin").material = boss_flash_material
 	native_motion = Motion.new(native_visual)
 	native_motion.update(self,0)
+func get_combat_movement_direction(player: Node2D) -> Vector2:
+	if attack_director == null:
+		return super.get_combat_movement_direction(player)
+	# Press in for the 210 px whip, then give the player room for the volley.
+	if attack_director.last_automatic == &"lash":
+		return _combat_band(player, 220.0, 265.0, -0.55)
+	return _combat_band(player, 115.0, 188.0, 0.58)
+
 func _update_visual_facing(player_position: Vector2) -> void:
 	if native_visual!=null:
 		var at: Vector2 = global_position+attack_director.locked_direction*100 if attack_director.is_attacking() else player_position

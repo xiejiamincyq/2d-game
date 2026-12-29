@@ -65,3 +65,19 @@ func _draw() -> void:
 	var size := sprite.get_size() * (3.0 if warning else 4.0)
 	var pulse := 1.0 if int(state_time * 9.0) % 2 == 0 else 0.76
 	draw_texture_rect(sprite, Rect2(-size * 0.5, size), false, Color(1, 1, 1, pulse))
+	# Brackets close during the warning and spring outward with the burst.
+	var phase := clampf(state_time/(warning_duration if warning else burst_duration),0,1)
+	var reach := 40 - floori(phase*4)*4 if warning else 28 + floori(phase*6)*4
+	var color := Color("ff9a52") if warning else Color(CYAN,1-phase)
+	for x in [-1,1]:
+		for y in [-1,1]:
+			var corner := Vector2(x,y)*reach
+			for along in [Vector2(-x,0),Vector2(0,-y)]:
+				var end: Vector2 = corner + along*10
+				draw_line(corner,end,Color(Color("180e2e"),color.a),8)
+				draw_line(corner,end,color,4)
+	if warning:
+		draw_rect(Rect2(-26,36,52,8),Color("180e2e"))
+		for tick in 6:
+			var ready := (tick+1) <= ceili(phase*6.0)
+			draw_rect(Rect2(-23+tick*8,38,6,4),Color("ffdd84") if ready else Color("78334b"))

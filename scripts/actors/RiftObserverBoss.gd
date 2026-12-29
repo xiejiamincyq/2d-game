@@ -43,10 +43,11 @@ func should_show_attack_marker() -> bool:
 func get_attack_marker_top() -> float:
 	return to_local(boss_visual.skeleton.get_node(SOCKETS[&"refract"]).global_position).y-20 if boss_visual!=null else -126
 func get_combat_movement_direction(player: Node2D) -> Vector2:
-	var safe_rect := get_combat_safe_rect()
-	if safe_rect.size!=Vector2.ZERO and not safe_rect.has_point(global_position): return super.get_combat_movement_direction(player)
-	var offset := player.global_position-global_position; var distance := offset.length()
-	if distance>290: return _apply_arena_navigation(offset.normalized(),player.global_position)
-	if distance<190: return _apply_arena_navigation(-offset.normalized(),global_position-offset.normalized()*120,false)
-	var orbit := offset.normalized().orthogonal()*0.35
-	return _apply_arena_navigation(orbit,global_position+orbit.normalized()*120,false)
+	if attack_director == null:
+		return super.get_combat_movement_direction(player)
+	# Cross the aim line between beam and probes, then press inward
+	# before refraction. Never track the player during an active warning.
+	match attack_director.next_action_index:
+		0: return _combat_band(player, 219.0, 298.0, 0.62)
+		1: return _combat_band(player, 201.0, 283.0, -0.82)
+		_: return _combat_band(player, 155.0, 207.0, 0.55)

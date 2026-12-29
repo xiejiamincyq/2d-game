@@ -1,10 +1,16 @@
-# 2D Chibi Bio-Farm Style Guide
+# B1 Journey pixel art
 
-## Fixed Direction
+For the playable six-region journey, follow [the B1 runtime guide](../../../../docs/journey-b1.md). Use sharp pixel clusters, stepped outlines, nearest sampling, compact silhouettes and solid material colors. Preserve each region’s terrain footprint, attack clocks and native hand, weapon and hazard sockets. Inspect the actual scene at 960×540 and 1280×720. Check wider views for control alignment. The same boss art and module icons appear in combat, route selection, the field guide and settlement.
+
+The current palette comes from `scripts/ui/PixelUI.gd`. Use plum ink #180829 and cream #fff2cd with firepower gold #ffd140, mobility cyan #13f1ed and engineering pink #ed70fd. Reserve high-contrast warning outlines for real hostile attacks and keep obstacles behind live actors. Validate the export with `scripts/tests/verify_endless_package.ps1`.
+
+## Historical 2D Chibi Bio-Farm Style Guide
+
+The following direction and raster specifications describe the earlier asset batches. Keep them for historical manifest review.
 
 Create original, fully opaque 2D chibi assets for an abandoned bio-farm laboratory viewed from one fixed elevated oblique camera. Use compact toy-like proportions, rounded shapes, clean medium outlines, minimal texture, and large color blocks so artwork remains readable during dense combat at the 1280×720 base viewport.
 
-The selected direction is **B — 清爽玩具**. It may use the broad readability principles of compact arena-survival games, but it must not copy any existing character, costume, weapon, enemy, interface, or composition.
+The earlier direction was **B — 清爽玩具**. It may use the broad readability principles of compact arena-survival games, but it must not copy any existing character, costume, weapon, enemy, interface, or composition.
 
 The player body and firearm are separate layers. The firearm remains attached to explicit hand sockets and must never orbit freely around the body. Player body facing is represented by four cardinal views (front, back, left, right); horizontal aim variation is handled by the weapon layer within a limited, anatomically plausible range.
 

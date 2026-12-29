@@ -26,7 +26,7 @@ var current_phase := 0
 var requested_phase := 1
 var state_elapsed := 0.0
 var attack_gap := 0.65
-var attack_index := 0
+var last_automatic: StringName = &""
 var action: StringName = &""
 var action_stage := Stage.IDLE
 var action_elapsed := 0.0
@@ -85,9 +85,16 @@ func advance(delta: float) -> void:
 	if not is_attacking():
 		attack_gap = maxf(0,attack_gap-delta)
 		if attack_gap<=0:
-			var chosen: StringName = [&"ripple",&"pincer",&"salt"][attack_index%3]
-			if chosen==&"pincer" and boss.global_position.distance_to(target_player.global_position)>150: chosen = &"salt"
-			if start_action(chosen): attack_index += 1
+			var distance := boss.global_position.distance_to(target_player.global_position)
+			var chosen: StringName = &"ripple"
+			if distance <= 150.0 and last_automatic not in [&"pincer", &"salt"]:
+				chosen = &"pincer"
+			elif last_automatic in [&"ripple", &"pincer"] or distance > RING_END:
+				chosen = &"salt"
+			if start_action(chosen):
+				last_automatic = action
+			else:
+				attack_gap = maxf(attack_gap, 0.2)
 		return
 	var serial := action_serial
 	var duration: float = DURATIONS[action][action_stage-1]

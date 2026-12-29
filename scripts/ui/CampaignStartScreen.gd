@@ -9,6 +9,8 @@ signal recheck_requested
 signal bgm_volume_changed(value: float)
 signal bgm_mute_changed(muted: bool)
 
+const Pixel = preload("res://scripts/ui/PixelUI.gd")
+const Charge = preload("res://scripts/systems/JourneyOverdrive.gd")
 const Catalog = preload("res://scripts/systems/ChapterCatalog.gd")
 const Progress = preload("res://scripts/systems/CampaignProgress.gd")
 const EntryPolicy = preload("res://scripts/systems/CampaignEntryPolicy.gd")
@@ -55,14 +57,18 @@ var _back_row: HBoxContainer
 var _progress_label: Label
 var _grid: GridContainer
 var _footer: Label
+var _background: Backdrop
+var _regional_icons: Array[TextureRect] = []
+var _regional_labels: Array[Label] = []
 
 func _ready() -> void:
 	name = "CampaignStartScreen"
 	mouse_filter = MOUSE_FILTER_STOP
 	theme = MenuTheme.create()
-	var background := Backdrop.new()
-	background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(background)
+	_background = Backdrop.new()
+	_background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_background)
+	texture_filter = TEXTURE_FILTER_NEAREST
 	_margin = MarginContainer.new()
 	_margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_margin)
@@ -72,7 +78,7 @@ func _ready() -> void:
 	_header = VBoxContainer.new()
 	_header.add_theme_constant_override("separation", 5)
 	column.add_child(_header)
-	_kicker = _label("B1    /    六章无尽旅程", 17, Color("47f7db"))
+	_kicker = _label("六章无尽旅程    /    " + str(ProjectSettings.get_setting("application/config/version")), 17, Color("47f7db"))
 	_title = _label("废土清剿协议", 38, Color("fff2cd"))
 	_subtitle = _label("WASTELAND   PROTOCOL", 18, Color("47f7db"))
 	_title.add_theme_color_override("font_outline_color", Color("100522"))
@@ -100,6 +106,14 @@ func _ready() -> void:
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 	settings_button = _button(actions, "声音设置", func() -> void: show_page(Page.SETTINGS))
 	quit_button = _button(actions, "退出游戏", func() -> void: quit_requested.emit())
+	start_button.icon = Pixel.glyph("play", Pixel.GOLD, 2)
+	var start_style := Pixel.frame(Pixel.CYAN, Color("154059"), 9)
+	start_style.content_margin_left = 16
+	start_button.add_theme_stylebox_override("normal", start_style)
+	regions_button.icon = Pixel.glyph("skull", Color("ff8b94"), 2)
+	journal_button.icon = Pixel.glyph("seed", Pixel.LIME, 2)
+	settings_button.icon = Pixel.glyph("music", Pixel.PINK, 2)
+	quit_button.icon = Pixel.glyph("pause", Pixel.LILAC, 2)
 	var notice := _label("每六关为一轮；击败首领后解锁下一关。\n通关可继承一项能力，金币跨关保留。", 16)
 	_cover_notice = notice
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -107,6 +121,7 @@ func _ready() -> void:
 	notice.custom_minimum_size.x = 326
 	actions.add_child(notice)
 	_regions_panel = PanelContainer.new()
+	_regions_panel.add_theme_stylebox_override("panel", Pixel.frame(Pixel.LILAC, Pixel.INK, 14))
 	_regions_panel.size_flags_horizontal = SIZE_EXPAND_FILL
 	_regions_panel.size_flags_vertical = SIZE_SHRINK_BEGIN
 	body.add_child(_regions_panel)
@@ -131,17 +146,34 @@ func _ready() -> void:
 		button.add_theme_font_size_override("font_size", 16)
 		var icon := RegionIcon.new()
 		icon.chapter = chapter
-		icon.size = Vector2(44, 44)
-		icon.position = Vector2(10, 13)
+		icon.size = Vector2(56, 56)
+		icon.position = Vector2(9, 7)
 		button.add_child(icon)
 		chapter_buttons.append(button)
+	var bestiary := HBoxContainer.new()
+	bestiary.add_theme_constant_override("separation", 12)
+	regions.add_child(bestiary)
+	bestiary.add_child(Pixel.icon("bolt", Pixel.GOLD, 2))
+	bestiary.add_child(_label("超载充能", 16, Pixel.GOLD))
+	for i in 2:
+		var icon := TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.custom_minimum_size = Vector2(34, 34)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bestiary.add_child(icon)
+		_regional_icons.append(icon)
+		var enemy_label := _label("", 16, Pixel.CREAM)
+		enemy_label.size_flags_horizontal = SIZE_EXPAND_FILL
+		bestiary.add_child(enemy_label)
+		_regional_labels.append(enemy_label)
+	bestiary.add_child(_label("首领每损失 %d 生命  +1" % Charge.BOSS_HP_PER_POINT, 16, Pixel.CYAN))
 	var detail_row := HBoxContainer.new()
 	detail_row.add_theme_constant_override("separation", 18)
 	regions.add_child(detail_row)
 	detail_label = _label("", 17)
 	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_label.size_flags_horizontal = SIZE_EXPAND_FILL
-	detail_label.custom_minimum_size = Vector2(400, 100)
+	detail_label.custom_minimum_size = Vector2(400, 78)
 	detail_row.add_child(detail_label)
 	launch_button = _button(detail_row, "区域制作中", _launch)
 	launch_button.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -151,10 +183,15 @@ func _ready() -> void:
 	regions.add_child(storage_label)
 	_settings_panel = PanelContainer.new()
 	_settings_panel.custom_minimum_size.x = 380
+	_settings_panel.add_theme_stylebox_override("panel", Pixel.frame(Pixel.LILAC, Pixel.INK, 14))
 	_settings_panel.size_flags_vertical = SIZE_SHRINK_BEGIN
 	body.add_child(_settings_panel)
 	var settings := _box(_settings_panel)
-	settings.add_child(_label("背景音乐", 22))
+	var sound_title := HBoxContainer.new()
+	sound_title.add_theme_constant_override("separation", 12)
+	settings.add_child(sound_title)
+	sound_title.add_child(Pixel.icon("music", Pixel.PINK))
+	sound_title.add_child(_label("背景音乐", 22))
 	volume_slider = HSlider.new()
 	volume_slider.min_value = 0
 	volume_slider.max_value = 1
@@ -213,6 +250,7 @@ func set_journey(entry: Dictionary, build: Dictionary, pending: bool, is_new := 
 	_cover_notice.text = "金币 %d · 已继承 %d 项能力\n六关为一轮；第六关后继续下一轮。" % [int(build.coins), (build.inherited_counts as Dictionary).size()]
 	if is_new:
 		_cover_notice.text = "击败首领，继承一项能力。\n金币跨关保留，六关后进入下一轮。"
+	_background.chapter = int(entry.chapter)
 	select_chapter(int(entry.chapter))
 
 func set_recovery_options(options: Array[Dictionary]) -> void:
@@ -267,6 +305,18 @@ func select_chapter(chapter: int) -> void:
 	if data.is_empty():
 		return
 	selected_chapter = chapter
+	for i in chapter_buttons.size():
+		var tint: Color = RegionIcon.COLORS[i]
+		var fill := Pixel.INK.lerp(tint, 0.18 if chapter == i + 1 else 0.055)
+		var edge := tint if chapter == i + 1 else Pixel.TRACK
+		chapter_buttons[i].add_theme_stylebox_override("normal", Pixel.frame(edge, fill, 9))
+	for i in 2:
+		var role: String = data.enemy_roles[i]
+		_regional_icons[i].texture = RegionIcon.actor_art(chapter, i)
+		_regional_labels[i].text = "%s  +%d" % [RegionIcon.ROLES[role][0], Charge.BY_ROLE[role]]
+		if role == "splitting_mote":
+			_regional_labels[i].text += "   子体 +%d" % Charge.FRAGMENT
+	detail_label.add_theme_color_override("font_color", RegionIcon.COLORS[chapter - 1].lerp(Pixel.CREAM, 0.55))
 	detail_label.text = "%02d / %s\n%s\n区域首领：%s" % [chapter, data.name, data.description, data.boss_name]
 	launch_button.disabled = not _can_launch()
 	if not _storage_notice.is_empty():
@@ -387,6 +437,8 @@ func _link_focus() -> void:
 		controls[i].focus_next = controls[i].get_path_to(after)
 		controls[i].focus_neighbor_top = controls[i].focus_previous
 		controls[i].focus_neighbor_bottom = controls[i].focus_next
+	if page == Page.JOURNAL:
+		journal.board.link_arrows()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and page != Page.COVER and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
