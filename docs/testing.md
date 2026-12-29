@@ -59,7 +59,7 @@ python scripts/tests/test_validate_manifest.py
 | `BossDirectorTest` | Boss 攻击导演调度与隐身交互 |
 | `SnapshotTest` | 版本化原子快照、损坏/未知版本拒绝、成长与玩家状态重建 |
 | `ContinueTest` | 继续入口、稳定边界恢复、胜负/新游戏清档和运行时状态隔离 |
-| `OverdriveTest` | 连杀超载充能、无敌窗口与伤害/射速倍率 |
+| `OverdriveTest` | 分类型击杀充能、首领实际伤害充能、超载无敌窗口与射速倍率 |
 | `Phase19Test` | 叠层灼烧、惯性弹道与从天而降入场 |
 | `Phase20Test` | 敌速分层、隐身碰撞恢复与工程输出 |
 | `Phase21Test` | 无人机射线转向、Boss 弹幕中断与移动冲刺 |

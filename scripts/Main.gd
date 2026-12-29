@@ -1,6 +1,7 @@
 extends Node2D
 
 const PlayerScript = preload("res://scripts/actors/Player.gd")
+const EnemyScript = preload("res://scripts/actors/Enemy.gd")
 const PlayerOutlineScript = preload("res://scripts/art/PlayerOcclusionOutline.gd")
 const WaveDirectorScript = preload("res://scripts/systems/WaveDirector.gd")
 const UpgradeSystemScript = preload("res://scripts/systems/UpgradeSystem.gd")
@@ -20,7 +21,15 @@ const WORLD_BOUNDS := Rect2(-1400, -900, 2800, 1800)
 const CAMERA_SMOOTHING_CANDIDATES: Array[float] = [0.0, 8.0, 16.0, 20.0]
 const CAMERA_SMOOTHING_SPEED: float = 8.0
 const OVERDRIVE_MAX_CHARGE := 100.0
-const OVERDRIVE_CHARGE_PER_KILL := 9.0
+const OVERDRIVE_CHARGE_BY_KIND := {
+	EnemyScript.EnemyKind.SCRAPPER: 7.0,
+	EnemyScript.EnemyKind.DASHER: 9.0,
+	EnemyScript.EnemyKind.SPITTER: 11.0,
+	EnemyScript.EnemyKind.MARKSMAN: 14.0,
+	EnemyScript.EnemyKind.LOBBER: 18.0,
+	EnemyScript.EnemyKind.BRUISER: 24.0,
+}
+const OVERDRIVE_BOSS_DAMAGE_PER_CHARGE := 20.0
 const OVERDRIVE_CHARGE_DECAY_PER_SECOND := 7.0
 const OVERDRIVE_DRAIN_PER_SECOND := 34.0
 const HEADLESS_SNAPSHOT_PATH := "user://five_minute_overdrive_run_test_v1.json"
@@ -305,6 +314,7 @@ func _begin_run(snapshot: Dictionary) -> void:
 	wave_director.wave_finished.connect(_on_wave_finished)
 	wave_director.enemy_killed.connect(_on_enemy_killed)
 	wave_director.damage_resolved.connect(combat_feedback.on_damage_resolved)
+	wave_director.damage_resolved.connect(_on_enemy_damaged.unbind(3))
 	wave_director.victory.connect(_on_victory)
 	wave_director.setup(player, enemies, projectiles, portals, false, arena_layout)
 	player.set_enemy_provider(wave_director.get_active_enemies)
@@ -441,17 +451,26 @@ func _fail_progression_gate(message: String) -> void:
 	ui.show_toast(message)
 	_end_run(false)
 
-func _on_enemy_killed(_enemy: Node, _source: StringName, _coin_value: int) -> void:
+func _on_enemy_damaged(enemy: Node, _source: StringName, amount: float) -> void:
+	if enemy.is_in_group(&"bosses") or (enemy is EnemyScript and enemy.kind == EnemyScript.EnemyKind.OVERSEER):
+		_add_overdrive_charge(amount / OVERDRIVE_BOSS_DAMAGE_PER_CHARGE)
+
+func _on_enemy_killed(enemy: Node, _source: StringName, _coin_value: int) -> void:
 	kill_count += 1
 	combo_count += 1
 	combo_timer = 3.0
-	if not overdrive_active:
-		overdrive_charge = minf(OVERDRIVE_MAX_CHARGE, overdrive_charge + OVERDRIVE_CHARGE_PER_KILL)
-	if is_equal_approx(overdrive_charge, OVERDRIVE_MAX_CHARGE) and not overdrive_active:
-		_set_overdrive(true)
-	ui.set_overdrive_charge(overdrive_charge, overdrive_active)
+	if enemy is EnemyScript:
+		_add_overdrive_charge(OVERDRIVE_CHARGE_BY_KIND.get(enemy.kind, 0.0))
 	ui.set_combo(combo_count)
 	ui.set_run_stats(kill_count, elapsed_seconds)
+
+func _add_overdrive_charge(amount: float) -> void:
+	if overdrive_active or amount <= 0.0:
+		return
+	overdrive_charge = minf(OVERDRIVE_MAX_CHARGE, overdrive_charge + amount)
+	if is_equal_approx(overdrive_charge, OVERDRIVE_MAX_CHARGE):
+		_set_overdrive(true)
+	ui.set_overdrive_charge(overdrive_charge, overdrive_active)
 
 func _on_player_died() -> void:
 	_end_run(false)
