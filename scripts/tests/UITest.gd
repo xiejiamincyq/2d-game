@@ -20,7 +20,11 @@ func _initialize() -> void:
 		return
 	if not _assert_true(ui.hud.wave_label.text == "遭遇 -- / --", "HUD invented a count or retained retired mode wording before receiving director state"):
 		return
-	var aim_reticle := ui.get("aim_reticle") as Control
+	if not _assert_true(not ui.has_method("set_aim_reticle_visible") and ui.find_children("*", "AimReticle", true, false).is_empty(), "product UI contains a crosshair"):
+		return
+	var historical := preload("res://scripts/tests/fixtures/LegacyGameUI.gd").new()
+	root.add_child(historical)
+	var aim_reticle := historical.aim_reticle
 	if not _assert_true(
 		aim_reticle != null
 		and aim_reticle.mouse_filter == Control.MOUSE_FILTER_IGNORE
@@ -33,10 +37,10 @@ func _initialize() -> void:
 	aim_reticle.call("set_screen_position", Vector2(320.0, 180.0))
 	if not _assert_true(aim_reticle.get_rect().get_center().distance_to(Vector2(320.0, 180.0)) <= 0.01, "aim reticle was not centered on the mouse position"):
 		return
-	ui.set_aim_reticle_visible(true)
+	historical.set_aim_reticle_visible(true)
 	if not _assert_true(aim_reticle.visible, "aim reticle did not become visible for gameplay"):
 		return
-	ui.set_aim_reticle_visible(false)
+	historical.set_aim_reticle_visible(false)
 	if not _assert_true(not aim_reticle.visible, "aim reticle remained visible over a modal screen"):
 		return
 	if not _assert_true(not aim_reticle.is_processing(), "hidden reticle kept polling mouse input"):
@@ -45,6 +49,7 @@ func _initialize() -> void:
 		aim_reticle.call("set_screen_position", point)
 		if not _assert_true(aim_reticle.get_rect().get_center().distance_to(point) <= 0.01, "compact reticle changed the aim point at %s" % point):
 			return
+	historical.free()
 	if not _assert_true(ui.get("settlement_screen") != null and ui.get("pause_screen") != null and ui.get("result_screen") != null, "GameUI did not instantiate focused modal screens"):
 		return
 	var pause_restart_button := ui.pause_screen.get("restart_button") as Button
@@ -107,9 +112,9 @@ func _initialize() -> void:
 	if not _assert_true(ui.root.theme.default_font_size >= 16, "shared UI theme body text fell below 16px"):
 		return
 	var panel_style := ui.start_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	if not _assert_true(panel_style != null and panel_style.bg_color.is_equal_approx(Color("f3eddc")), "shared UI panel did not use the approved opaque cream palette"):
+	if not _assert_true(panel_style != null and panel_style.bg_color.is_equal_approx(Color("180829")), "shared UI panel did not use the B1 opaque plum palette"):
 		return
-	if not _assert_true(panel_style.border_color.is_equal_approx(Color("142520")) and panel_style.border_width_left >= 3, "new paper menu panel lost its conspicuous ink outline"):
+	if not _assert_true(panel_style.border_color.is_equal_approx(Color("b996da")) and panel_style.border_width_left >= 3, "B1 menu panel lost its pixel border"):
 		return
 	var label_color: Color = ui.root.theme.get_color("font_color", "Label")
 	var button_color: Color = ui.root.theme.get_color("font_color", "Button")
@@ -132,16 +137,16 @@ func _initialize() -> void:
 	if not _assert_true(_contrast_ratio(ui.hud.overdrive_label.get_theme_color("font_color"), (ui.hud.overdrive_panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color) >= 4.5, "active overdrive label is not readable"):
 		return
 	for family_label in ui.settlement_screen.family_labels.values():
-		if not _assert_true(_contrast_ratio(family_label.get_theme_color("font_color"), panel_style.bg_color) >= 4.5, "settlement family heading is not readable on cream"):
+		if not _assert_true(_contrast_ratio(family_label.get_theme_color("font_color"), panel_style.bg_color) >= 4.5, "settlement family heading is not readable on plum"):
 			return
 	var boss_bar: ProgressBar = ui.boss_health_bar.health_bar
 	for background_name in ["background", "fill"]:
 		if not _assert_true(_contrast_ratio(ui.boss_health_bar.health_value_label.get_theme_color("font_color"), (boss_bar.get_theme_stylebox(background_name) as StyleBoxFlat).bg_color) >= 4.5, "Boss health value lost contrast on %s" % background_name):
 			return
 	ui.set_overdrive_charge(20, false)
-	if not _assert_true((ui.hud.overdrive_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color.is_equal_approx(Color("35b8ac")) and (ui.hud.overdrive_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color.is_equal_approx(Color("123b3b")), "inactive overdrive did not restore teal and its outline"):
+	if not _assert_true((ui.hud.overdrive_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color.is_equal_approx(Color("35b8ac")) and (ui.hud.overdrive_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color.is_equal_approx(Color("dec4df")), "inactive overdrive did not restore teal and its outline"):
 		return
-	if not _assert_true(ui.start_panel.get_theme_stylebox("panel") != ui.hud.overdrive_panel.get_theme_stylebox("panel") and panel_style.border_color.is_equal_approx(Color("142520")), "dynamic overdrive styling mutated the separate menu theme"):
+	if not _assert_true(ui.start_panel.get_theme_stylebox("panel") != ui.hud.overdrive_panel.get_theme_stylebox("panel") and panel_style.border_color.is_equal_approx(Color("b996da")), "dynamic overdrive styling mutated the separate menu theme"):
 		return
 	for button in [ui.start_button, ui.hud.pause_button, ui.pause_screen.resume_button, pause_restart_button, ui.result_screen.restart_button, ui.settlement_screen.close_button]:
 		if not _assert_true(button.get_combined_minimum_size().y >= 44.0 and button.focus_mode == Control.FOCUS_ALL, "%s lost its 44px keyboard-focusable target" % button.name):

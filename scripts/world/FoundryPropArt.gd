@@ -16,18 +16,7 @@ func _draw() -> void:
 	var h := footprint.y
 	match kind:
 		&"pipe_bank":
-			for row in 2:
-				var y := -h*0.73+row*h*0.43
-				draw_rect(Rect2(-w/2+9,y-13,w-18,26),Color("797565"))
-				draw_rect(Rect2(-w/2+9,y-13,w-18,26),INK,false,3)
-				draw_line(Vector2(-w/2+11,y-7),Vector2(w/2-11,y-7),Color("b2a17a"),3)
-				for x in [-w*0.35,0,w*0.35]:
-					draw_rect(Rect2(x-7,y-15,14,30),Color("4d5856"))
-					draw_rect(Rect2(x-7,y-15,14,30),INK,false,2)
-			var at := Vector2(0,-h*0.52)
-			draw_circle(at,12,INK)
-			draw_circle(at,8,Color("a38762"))
-			draw_line(at-Vector2(12,0),at+Vector2(12,0),INK,3)
+			preload("res://scripts/world/B1Deck.gd").draw_station(self, footprint, kind)
 		&"furnace":
 			draw_rect(Rect2(-w*0.27,-h-30,w*0.25,42),Color("73766b"))
 			draw_rect(Rect2(-w*0.27,-h-30,w*0.25,42),INK,false,3)

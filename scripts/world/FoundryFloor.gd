@@ -36,3 +36,4 @@ func _draw() -> void:
 	draw_rect(dais.grow(-16),Color("626350"),false,3)
 	for x in [-140,-70,0,70,140]: draw_line(Vector2(x,-780),Vector2(x+28,-780),Color("80765a"),3)
 	draw_rect(bounds,Color("1d2b2c"),false,18)
+	preload("res://scripts/world/B1Deck.gd").draw_deck(self, bounds, 2)

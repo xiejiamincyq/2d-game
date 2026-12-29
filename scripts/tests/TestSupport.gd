@@ -21,6 +21,9 @@ static func claim_chapter_carry(chapter: Node) -> bool:
 			return false
 		selector.select(1)
 		selector.item_selected.emit(1)
+		if chapter.clear_saved or not chapter.session.has_pending_clear() or not chapter.ui.confirm_button.is_visible_in_tree():
+			return false
+		chapter.ui.confirm_button.pressed.emit()
 	return chapter.clear_saved and not chapter.session.has_pending_clear()
 
 static func restore_journey_progress(path: String, progress: RefCounted) -> bool:
@@ -42,6 +45,8 @@ static func claim_chapter_finale(chapter: Node) -> bool:
 	if chapter.director.state != chapter.director.State.REWARD or chapter.growth.get_settlement_state().get("stage_kind") != "boss_prep":
 		return false
 	var screen: Control = chapter.ui.settlement_screen
+	if not screen.next_hint.is_visible_in_tree() or not screen.next_hint.text.contains(chapter.definition.boss_hint) or not screen.close_button.text.contains("迎战首领"):
+		return false
 	if not screen.is_visible_in_tree() or not screen.close_button.disabled:
 		return false
 	for button in screen.offer_buttons:
@@ -50,8 +55,10 @@ static func claim_chapter_finale(chapter: Node) -> bool:
 			break
 	if not chapter.growth.get_settlement_state().reward_claimed or screen.close_button.disabled:
 		return false
+	var readiness := []
+	chapter.director.chapter_boss_ready.connect(func(label: String) -> void: readiness.append(label))
 	screen.close_button.pressed.emit()
-	return chapter.director.state == chapter.director.State.BOSS_READY and not screen.visible
+	return readiness == [chapter.director.get_boss_briefing()] and chapter.director.state == chapter.director.State.BOSS and chapter.director.get_active_boss() != null and not screen.visible and not chapter.ui.flow_root.visible
 
 static func stop_audio(audio: Node) -> void:
 	if audio == null:

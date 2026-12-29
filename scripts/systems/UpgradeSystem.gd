@@ -44,6 +44,7 @@ var settlement_offers: Array[Dictionary] = []
 var settlement_reward_claimed: bool = false
 var settlement_closed: bool = true
 var _chapter_number: int = 0
+var _offer_seed: Variant = null
 var _chapter_finale_prepared: bool = false
 var _settlement_stage_kind: String = "wave"
 
@@ -58,7 +59,7 @@ var upgrade_pool: Array[Dictionary] = [
 
 	# Mobility: six normal cards.
 	{"id": "move_speed", "label": "伺服腿甲", "description": "移速 +9%，地刺伤害 +8%", "family": "mobility", "kind": "support", "requires": "mine", "max_rank": 5, "base_cost": 30},
-	{"id": "mine", "label": "静滞地刺", "description": "首次解锁，可持续破坏地形；后续伤害 +16%、持续时间 +0.6s、半径 +2", "family": "mobility", "kind": "core", "max_rank": 5, "base_cost": 52},
+	{"id": "mine", "label": "静滞地刺", "description": "步行布刺，可破坏地形。升级后伤害 +16%、持续时间 +0.6s、半径 +2", "family": "mobility", "kind": "core", "max_rank": 5, "base_cost": 52},
 	{"id": "spike_density", "label": "裂地密度", "description": "地刺间距 -16%，触发间隔 -3%", "family": "mobility", "kind": "core", "requires": "mine", "max_rank": 4, "base_cost": 38},
 	{"id": "dash_cooldown", "label": "冲刺冷却", "description": "冲刺冷却 -7%，冲刺伤害 +4%", "family": "mobility", "kind": "support", "max_rank": 4, "base_cost": 38},
 	{"id": "dash_impact", "label": "动能撞角", "description": "冲刺距离 +8%，冲刺伤害 +10%；可撞伤地形但不穿墙", "family": "mobility", "kind": "core", "max_rank": 4, "base_cost": 44},
@@ -66,7 +67,7 @@ var upgrade_pool: Array[Dictionary] = [
 
 	# Automation: eight normal cards.
 	{"id": "drone_pierce", "label": "穿透棱镜", "description": "激光穿过敌人但不穿实体墙，可持续破坏地形；点燃阈值降至 0.3 秒", "family": "automation", "kind": "support", "requires": "drone", "max_rank": 1, "base_cost": 48},
-	{"id": "drone", "label": "无人机部署", "description": "无人机 +1，单机伤害 +3%", "family": "automation", "kind": "core", "max_rank": 4, "base_cost": 52},
+	{"id": "drone", "label": "无人机部署", "description": "无人机 +1，单机伤害 +3%。持续照射可点燃敌人。", "family": "automation", "kind": "core", "max_rank": 4, "base_cost": 52},
 	{"id": "drone_damage", "label": "激光放大器", "description": "无人机激光伤害 +16%", "family": "automation", "kind": "core", "requires": "drone", "max_rank": 5, "base_cost": 34},
 	{"id": "arc", "label": "电弧启动器", "description": "首次解锁，波前可破坏地形；每层伤害 +5.4、半径 +18、间隔 -0.2s；后续基础伤害 +16%、半径 +14", "family": "automation", "kind": "core", "max_rank": 5, "base_cost": 45},
 	{"id": "arc_capacitor", "label": "电弧电容", "description": "基础电弧伤害 +14%、半径 +18、基础间隔 -6%（最低 1.15s）", "family": "automation", "kind": "core", "requires": "arc", "max_rank": 5, "base_cost": 36},
@@ -75,8 +76,8 @@ var upgrade_pool: Array[Dictionary] = [
 	{"id": "shield_capacity", "label": "护盾扩容", "description": "护盾上限 +20，并立即补满护盾", "family": "automation", "kind": "support", "max_rank": 3, "base_cost": 42},
 
 	# Evolutions are guaranteed candidates only after their family qualifies.
-	{"id": "orbital_storm", "label": "榴弹协议", "description": "终极进化：射速 -80%；弹速 48%，继承移速 30%；近敌或碰撞地形引爆，300% 伤害，可破坏地形", "family": "ballistics", "kind": "evolution", "max_rank": 1, "base_cost": 120},
-	{"id": "rift_overdrive", "label": "顶级刺客", "description": "终极进化：冲刺距离/冷却 +20%；地刺伤害 +28%、间距 -30%（最低22）；冲刺后 1.2s 隐身穿敌（不穿地形）、移速 +30%、焰迹可灼烧地形", "family": "mobility", "kind": "evolution", "requires": "mine", "max_rank": 1, "base_cost": 120},
+	{"id": "orbital_storm", "label": "榴弹协议", "description": "终极进化：射速 -80%，弹速 48%，继承移速 30%。近敌或撞墙引爆，伤害 300%，可破坏地形。爆心命中首领时伤害翻倍。", "family": "ballistics", "kind": "evolution", "max_rank": 1, "base_cost": 120},
+	{"id": "rift_overdrive", "label": "顶级刺客", "description": "进化后冲刺距离和冷却 +20%，焰迹灼烧地形。地刺伤害 +28%、间距 -30%（最低22）。冲刺后隐身穿敌 1.2s，不穿地形，移速 +30%，隐身期间主武器停火。", "family": "mobility", "kind": "evolution", "requires": "mine", "max_rank": 1, "base_cost": 120},
 	{"id": "thunder_matrix", "label": "雷网矩阵", "description": "终极进化：全屏电弧伤害 -30%、触发间隔 +50%；薄荷色无人机激光伤害 +80%", "family": "automation", "kind": "evolution", "requires": ["drone", "arc"], "max_rank": 1, "base_cost": 120},
 ]
 
@@ -111,8 +112,10 @@ func setup_chapter(target_player: Node, chapter: int) -> bool:
 	_emit_progression_changed()
 	return true
 
-func setup_chapter_with_carry(target_player: Node, chapter: int, build: Dictionary) -> bool:
+func setup_chapter_with_carry(target_player: Node, chapter: int, build: Dictionary, offer_seed: Variant = null) -> bool:
 	# Validate the complete external checkpoint before touching a real actor.
+	if offer_seed != null and not offer_seed is int:
+		return false
 	if build.size() != 2 or not build.has("coins") or not build.has("inherited_counts"):
 		return false
 	if not CarryRules.is_integer(build.coins, 0, CarryRules.MAX_COINS) or not build.inherited_counts is Dictionary:
@@ -121,6 +124,7 @@ func setup_chapter_with_carry(target_player: Node, chapter: int, build: Dictiona
 		return false
 	if not setup_chapter(target_player, chapter):
 		return false
+	_offer_seed = offer_seed
 	coins = int(build.coins)
 	for card in upgrade_pool:
 		var id := String(card.id)
@@ -244,7 +248,8 @@ func add_coins(amount: int) -> bool:
 		return false
 	coins += amount
 	_emit_progression_changed()
-	_emit_settlement_changed()
+	if not settlement_closed:
+		_emit_settlement_changed()
 	return true
 
 func spend_coins(amount: int) -> bool:
@@ -252,7 +257,8 @@ func spend_coins(amount: int) -> bool:
 		return false
 	coins -= amount
 	_emit_progression_changed()
-	_emit_settlement_changed()
+	if not settlement_closed:
+		_emit_settlement_changed()
 	return true
 
 func prepare_settlement(completed_wave: int) -> bool:
@@ -296,16 +302,25 @@ func _publish_settlement(completed_wave: int, selected_evolution: Dictionary, ch
 					family_selection.append(family_cards[card_index])
 					family_cards.remove_at(card_index)
 					break
-		family_cards.shuffle()
+		_shuffle_candidates(family_cards, completed_wave, chapter_finale, family_id)
 		for card in family_cards:
 			if family_selection.size() >= 2:
 				break
 			family_selection.append(card)
-		if family_selection.size() != 2:
+		if not is_chapter_run() and family_selection.size() != 2:
 			return false
+		# Inherited ranks can leave one or no eligible cards. Keep the real
+		# selection (including a lone evolution) and never duplicate a card.
+		# An exhausted family can still level up and qualify for its finale.
+		if family_selection.is_empty():
+			family_selection.append({
+				"id": "specialize_" + family_id, "family": family_id, "kind": "specialization",
+				"label": FAMILY_LABELS[family_id] + "专精",
+				"description": "本局流派等级 +1，对应伤害 +5%。不占用继承名额。",
+			})
 		for card in family_selection:
 			var offer := card.duplicate(true)
-			offer["cost"] = maxi(1, roundi(float(offer.get("base_cost", 1)) * price_multiplier))
+			offer["cost"] = 0 if _is_specialization(offer) else maxi(1, roundi(float(offer.get("base_cost", 1)) * price_multiplier))
 			offer["sold"] = false
 			offer["claimed"] = false
 			offer["purchased"] = false
@@ -325,6 +340,67 @@ func _publish_settlement(completed_wave: int, selected_evolution: Dictionary, ch
 	_emit_settlement_changed()
 	return true
 
+func _shuffle_candidates(cards: Array[Dictionary], wave: int, finale: bool, family_id: String) -> void:
+	if _offer_seed == null:
+		cards.shuffle()
+		return
+	# Effects, rendering cadence and another family's remaining candidates
+	# must not reroll this offer on the same map and settlement.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_offer_seed, _chapter_number, wave, finale, family_id])
+	for i in range(cards.size() - 1, 0, -1):
+		var other := rng.randi_range(0, i)
+		var saved := cards[i]
+		cards[i] = cards[other]
+		cards[other] = saved
+
+func _is_specialization(offer: Dictionary) -> bool:
+	return is_chapter_run() and offer.get("kind") == "specialization"
+
+func _empty_slot_reason(family_id: String, remaining: Dictionary) -> String:
+	for card in upgrade_pool:
+		if card.family != family_id or card.kind == "evolution" or card.id == remaining.id or _is_upgrade_capped(card.id):
+			continue
+		# Claiming the last starter must not reroll the open transaction.
+		if _is_card_unlocked(card):
+			return "新解锁的卡牌将在下次整备时加入候选"
+		var required := _find_catalog_entry(String(card.get("requires", "")))
+		if not required.is_empty():
+			return "需先解锁" + String(required.label)
+	return "其余普通卡已满级"
+
+static func prerequisites(card: Dictionary) -> Array:
+	var required: Variant = card.get("requires", [])
+	if required is Array:
+		return required
+	return [] if String(required).is_empty() else [required]
+
+# Expose only current facts. A purchase can meet a prerequisite, but the
+# final shop cannot add a new evolution after publishing its offers.
+func _chapter_evolution_hint(family_id: String, visible_offers: Array[Dictionary]) -> String:
+	if _settlement_stage_kind == "boss_prep":
+		for offer in visible_offers:
+			if offer.kind == "evolution":
+				if offer.sold:
+					return "已进化"
+				if offer.free_available or offer.affordable:
+					return "进化可选"
+				return "进化还差 %d 金币" % (int(offer.cost) - coins) if coins < int(offer.cost) else "进化不可用"
+		return ""
+	for card in upgrade_pool:
+		if card.kind != "evolution" or card.family != family_id:
+			continue
+		var missing := PackedStringArray()
+		for id in prerequisites(card):
+			if int(upgrade_counts.get(id, 0)) <= 0:
+				missing.append(_find_catalog_entry(id).label)
+		if not missing.is_empty():
+			return "缺" + "、".join(missing)
+		if family_levels[family_id] >= CHAPTER_EVOLUTION_MIN_FAMILY_LEVEL:
+			return "进化就绪"
+		return "%d级可进化" % CHAPTER_EVOLUTION_MIN_FAMILY_LEVEL
+	return ""
+
 func get_settlement_state() -> Dictionary:
 	var grouped_families: Array[Dictionary] = []
 	for family_id in FAMILY_IDS:
@@ -335,17 +411,23 @@ func get_settlement_state() -> Dictionary:
 				continue
 			var visible_offer := offer.duplicate(true)
 			var sold := bool(visible_offer.get("sold", false))
-			var capped := _is_upgrade_capped(String(visible_offer.get("id", "")))
+			var capped := not _is_specialization(offer) and _is_upgrade_capped(String(visible_offer.get("id", "")))
 			visible_offer["rank"] = int(upgrade_counts.get(String(visible_offer.get("id", "")), 0))
 			visible_offer["capped"] = capped
 			visible_offer["free_available"] = not settlement_reward_claimed and not sold and not capped and not settlement_closed
-			visible_offer["affordable"] = settlement_reward_claimed and not sold and not capped and not settlement_closed and coins >= int(visible_offer.get("cost", 0))
+			var cost := int(visible_offer.get("cost", 0))
+			visible_offer["affordable"] = settlement_reward_claimed and not sold and not capped and not settlement_closed and cost > 0 and coins >= cost
 			visible_offers.append(visible_offer)
-		grouped_families.append({
+		var group := {
 			"id": family_id,
 			"label": String(FAMILY_LABELS.get(family_id, family_id)),
 			"offers": visible_offers,
-		})
+		}
+		if is_chapter_run() and not settlement_closed:
+			group["evolution_hint"] = _chapter_evolution_hint(family_id, visible_offers)
+		if is_chapter_run() and visible_offers.size() == 1:
+			group["empty_slot_reason"] = _empty_slot_reason(family_id, visible_offers[0])
+		grouped_families.append(group)
 	return {
 		"wave": settlement_wave,
 		"stage_kind": _settlement_stage_kind,
@@ -366,13 +448,15 @@ func claim_free_offer(request: Dictionary) -> bool:
 		return false
 	var offer: Dictionary = settlement_offers[offer_index]
 	var card_id := String(offer.get("id", ""))
-	if bool(offer.get("sold", false)) or _is_upgrade_capped(card_id):
+	var specialization := _is_specialization(offer)
+	if bool(offer.get("sold", false)) or (not specialization and _is_upgrade_capped(card_id)):
 		return false
 	settlement_reward_claimed = true
 	offer["sold"] = true
 	offer["claimed"] = true
 	settlement_offers[offer_index] = offer
-	_apply_card(card_id)
+	if not specialization:
+		_apply_card(card_id)
 	var family_id := String(offer.get("family", ""))
 	family_levels[family_id] = int(family_levels.get(family_id, 1)) + 1
 	_record_evolution_if_needed(offer)
@@ -553,14 +637,10 @@ func _is_upgrade_capped(card_id: String) -> bool:
 	return int(upgrade_counts.get(card_id, 0)) >= int(card.get("max_rank", 1))
 
 func _is_card_unlocked(card: Dictionary) -> bool:
-	var prerequisites: Variant = card.get("requires", "")
-	if prerequisites is Array:
-		for prerequisite_value in prerequisites:
-			if int(upgrade_counts.get(String(prerequisite_value), 0)) <= 0:
-				return false
-		return true
-	var prerequisite := String(prerequisites)
-	return prerequisite.is_empty() or int(upgrade_counts.get(prerequisite, 0)) > 0
+	for id in prerequisites(card):
+		if int(upgrade_counts.get(String(id), 0)) <= 0:
+			return false
+	return true
 
 func _find_catalog_entry(card_id: String) -> Dictionary:
 	for card_value in upgrade_pool:

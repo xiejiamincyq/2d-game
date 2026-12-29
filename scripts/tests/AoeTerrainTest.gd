@@ -38,6 +38,7 @@ func run() -> void:
 	await trap_case()
 	await world_case()
 	await cap_and_cancel()
+	await freed_area_lifecycle()
 	await rotated_and_crowded()
 	if failures == 0: print("TEST PASS: AoeTerrainTest %d" % checks)
 	quit(1 if failures else 0)
@@ -92,6 +93,38 @@ func world_case() -> void:
 	check(a.health.current_health < 71,"own world receives both AoEs")
 	check(b.health.current_health == 80,"same-position other World2D never receives AoE damage")
 	own.free(); other.free(); await process_frame
+func freed_area_lifecycle() -> void:
+	# A destructible pressure plate is an Area, so deleting it never publishes
+	# body_exited to a spike. Cover both the next tick and immediate retirement.
+	for retire in [false, true]:
+		var host := Node2D.new()
+		root.add_child(host)
+		var plate := Trap.new()
+		host.add_child(plate)
+		var enemy := EnemyProbe.new()
+		host.add_child(enemy)
+		var source := spike(host, Vector2.ZERO)
+		source.damage = 81
+		await tick()
+		await tick()
+		source._damage_enemies()
+		check(plate.is_queued_for_deletion() and enemy.damage_received == 81, "real spike breaks plate alongside a live enemy")
+		await tick()
+		check(not is_instance_valid(plate), "destroyed plate has left the tree")
+		if not retire:
+			var replacement := Trap.new()
+			host.add_child(replacement)
+			await tick()
+			await tick()
+			source.damage = 9
+			source._damage_enemies()
+			check(replacement.health.current_health == 71 and enemy.damage_received == 90, "stale receiver cannot cancel a tick on live bodies")
+			check(source.registered_bodies.size() == 2, "only live receivers remain registered")
+		source.free()
+		check(not enemy.has_meta(Spike.ACTIVE_SPIKE_SOURCES_META), "source exit after plate deletion releases every live slot")
+		host.free()
+		await process_frame
+
 func cap_and_cancel() -> void:
 	var host := Node2D.new(); root.add_child(host)
 	var plate := Trap.new(); host.add_child(plate)

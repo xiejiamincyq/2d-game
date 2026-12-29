@@ -42,6 +42,7 @@ func _run() -> void:
 		if not chapter.player.is_entrance_active():
 			break
 		await process_frame
+	check(chapter.ui.proceed_button.has_focus(), "entrance leaves keyboard focus on Back")
 	chapter.ui.proceed_button.pressed.emit()
 	chapter.director.set_process(false)
 	for step in 20:
@@ -53,6 +54,11 @@ func _run() -> void:
 	chapter.audio.set_bgm_volume(0.37)
 	chapter.audio.set_bgm_muted(true)
 	chapter.ui.return_button.pressed.emit()
+	check(chapter.ui.confirm_button.is_visible_in_tree() and not chapter.leaving, "living battle should require confirmation")
+	chapter.ui.cancel_button.pressed.emit()
+	check(paused and chapter.manually_paused and chapter.ui.resume_button.has_focus() and not chapter.leaving, "cancel must retain a paused encounter")
+	chapter.ui.return_button.pressed.emit()
+	chapter.ui.confirm_button.pressed.emit()
 	await process_frame
 	await process_frame
 	var returned = current_scene

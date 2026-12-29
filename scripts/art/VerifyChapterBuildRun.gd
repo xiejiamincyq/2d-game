@@ -158,7 +158,7 @@ func _click(button: Button) -> void:
 			var index: int = screen.offer_buttons.find(button)
 			if index >= 0:
 				selection = {"before":before.duplicate(true),"offer":screen.current_offers[index].duplicate(true),"was_free":not before.reward_claimed,"physics_frame":Engine.get_physics_frames()}
-			if screen.offer_buttons.has(button) or button == screen.close_button:
+			if screen.chapter_scroll.is_ancestor_of(button):
 				screen.chapter_scroll.ensure_control_visible(button)
 				await process_frame
 	await super._click(button)
@@ -174,7 +174,7 @@ func additional_report() -> Dictionary:
 	check(obtained == EVOLUTION_IDS[family] and live.player.active_build_evolutions.has(obtained),"ordinary UI choices did not acquire the intended actual evolution")
 	check(ChainEvidence.source_bank_matches(build_source_bank),"source changed during ordinary build proof")
 	report["build"] = {"family":family,"route":String(build_route),"initial_rng_seed":initial_rng_seed,"actual_map_seed":live.run_seed,"acquired_evolution":obtained,"qualified":obtained==EVOLUTION_IDS[family],"decisions":reward_decisions,"final_growth":live.growth.get_snapshot_state(),"source_bank":build_source_bank,"scope":"No precursor permanent-save fixture. Only initial RNG seeding before actual primary Main launch, ordinary movement/fire/dash, pickup and real pointer reward choices. No stat/gold/upgrade/health/direct-damage injection. Not human playtest or final balance; actual map seed and all offers are recorded separately."}
-	report["aim"] = {"mode":aim_mode,"compensated_frames":compensated_frames,"scope":"Diagnostic pointer lead uses actual primary weapon kinematics: full inherited velocity for ordinary bullets, 30 percent and 0.48 base speed for evolved grenades, plus observed target velocity. No projectile or actor mutation. Direct mode preserves baseline. Compensation is not human aim or human balance proof."}
+	report["aim"] = {"mode":"auto_nearest","scope":"Only movement and dash in battle. The player controls the weapon. Historical pointer policies do not drive shots."}
 	report["pointer"] = {"host":"GPU SubViewport","injections":pointer_injections,"scope":"Same production Main/Chapter/physics in an isolated engine pointer host, not desktop Window mouse/focus acceptance."}
 	report["projectile_observations"] = {"shots":actual_shots,"grenades":actual_grenades,"explosions":actual_explosions,"maximum_pointer_error":maximum_pointer_error,"shot_samples":shot_observations,"explosion_samples":explosion_observations,"scope":"Read-only production fired/exploded signals. Bounded first 30 ordinary shots and first 120 grenades/explosions; observed explosion geometry is not independent damage attribution or a human aim test."}
 	return report

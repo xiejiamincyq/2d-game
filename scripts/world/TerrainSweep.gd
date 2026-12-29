@@ -82,6 +82,25 @@ static func _body_query(collision: CollisionShape2D, mask: int) -> PhysicsShapeQ
 	query.exclude = [collision.get_parent().get_rid()]
 	return query
 
+static func limit_slide_end(collision: CollisionShape2D, travel: Vector2) -> Vector2:
+	# Preserve native sliding and outward recovery. Only a final inward overlap
+	# with solid terrain needs a sweep from the pre-slide transform.
+	var query := _body_query(collision, QUERY_LAYER)
+	var space := collision.get_world_2d().direct_space_state
+	var contacts := space.collide_shape(query, MAX_CONTACTS)
+	if contacts.size() >= MAX_CONTACTS * 2:
+		return Vector2.ZERO
+	for index in range(0, contacts.size(), 2):
+		var separation := contacts[index + 1] - contacts[index]
+		if travel.dot(_contact_normal(query, contacts[index], separation)) >= 0.0:
+			continue
+		query.transform.origin -= travel
+		query.motion = travel
+		var safe := space.cast_motion(query)[0]
+		# A cast that starts in contact can miss the already touching body.
+		return travel * safe if safe < 1.0 else Vector2.ZERO
+	return travel
+
 static func entity_contact_state(collision: CollisionShape2D, mask: int, margin: float) -> Dictionary:
 	var query := _body_query(collision, mask)
 	query.margin = margin

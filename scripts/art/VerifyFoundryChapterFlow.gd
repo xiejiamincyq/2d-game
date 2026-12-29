@@ -52,7 +52,7 @@ func prepare_progress(path: String) -> bool:
 	var prerequisite := Progress.new()
 	return not FileAccess.file_exists(path) and prerequisite.record_boss_defeat(1) and Store.new(path).save_progress(prerequisite)
 func proof_scope() -> String:
-	return "Actual Main -> Foundry in a GPU SubViewport; standard engine pointer/button/direction/fire inputs -> actual Boss clear/save/unlock 3. Actual pointer coordinates checked every injection. Chapter-1 prerequisite prepared in isolated evidence save only. No actor stats/direct damage/in-run rewards modified. NOT OS desktop mouse acceptance, human playtest, performance or six-chapter completion."
+	return "Actual Main -> Foundry in a GPU SubViewport; normal UI, movement and automatic nearest-enemy fire -> actual Boss clear/save/unlock 3. Actual pointer coordinates checked every injection. Chapter-1 prerequisite prepared in isolated evidence save only. No actor stats/direct damage/in-run rewards modified. NOT OS desktop mouse acceptance, human playtest, performance or six-chapter completion."
 func prepare_layout_capture(chapter: Node) -> void:
 	for extent in [Vector2i(960,540), Vector2i(1280,720), Vector2i(1920,1080)]:
 		embedded_view.size = extent

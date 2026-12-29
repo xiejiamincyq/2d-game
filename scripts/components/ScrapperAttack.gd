@@ -1,4 +1,5 @@
 extends RefCounted
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const Drawing = preload("res://scripts/effects/HostileAttackDrawing.gd")
 const TerrainAttack = preload("res://scripts/components/TerrainAttackDamage.gd")
 const TerrainQuery = preload("res://scripts/components/TerrainDamageQuery.gd")
@@ -138,7 +139,10 @@ func _resolve_player_hit(actor: CharacterBody2D, target: Node2D) -> void:
 	if not blocker.is_empty() and blocker.collider != target:
 		return
 	did_hit = true
-	target.take_damage(actor.contact_damage)
+	DamageRecap.deliver(target, actor.contact_damage, _contact_source())
+
+func _contact_source() -> StringName:
+	return &"enemy_pounce" if move == Move.POUNCE else &"enemy_contact"
 
 func get_warning_polygon(actor: Node2D) -> PackedVector2Array:
 	var points := PackedVector2Array()

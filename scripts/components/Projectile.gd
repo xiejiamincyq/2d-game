@@ -5,6 +5,7 @@ const Palette = preload("res://scripts/effects/FriendlyEffectPalette.gd")
 const HostilePalette = preload("res://scripts/effects/HostileEffectPalette.gd")
 
 const DamageTypes = preload("res://scripts/components/DamageTypes.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainSweep = preload("res://scripts/world/TerrainSweep.gd")
 
 var velocity: Vector2 = Vector2.ZERO
@@ -163,8 +164,12 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, radius, tint)
 		draw_circle(Vector2(-radius * 0.2, -radius * 0.2), radius * 0.4, HostilePalette.CREAM)
 		return
-	draw_rect(Rect2(Vector2(-radius, -radius), Vector2(radius * 2.0, radius * 2.0)), tint)
-	draw_rect(Rect2(Vector2(-radius * 0.5, -radius * 0.5), Vector2(radius, radius)), Color.WHITE)
+	var core := maxi(2, roundi(radius))
+	var axis := velocity.normalized()
+	var tail := (axis * -core * 2.0).round()
+	draw_line(tail, Vector2.ZERO, Color("34154d"), core + 4, false)
+	draw_line(tail, Vector2.ZERO, tint, core + 1, false)
+	draw_rect(Rect2(-core, -core, core * 2, core * 2), Color("fff6b0"))
 
 func get_hostile_trail_points() -> PackedVector2Array:
 	if target_group != &"player" or velocity.length_squared() < 0.001:
@@ -217,6 +222,8 @@ func _try_hit(node: Node) -> void:
 			return
 		if node.is_in_group(&"enemies"):
 			node.take_damage(resolved_damage, damage_source, velocity.normalized())
+		elif node.is_in_group(&"player"):
+			DamageRecap.deliver(node, resolved_damage, damage_source)
 		else:
 			node.take_damage(resolved_damage, damage_source)
 	_resolving_hit = false

@@ -72,7 +72,7 @@ func run() -> void:
 	arena.add_child(main)
 	check(main.campaign_storage_ok and main.campaign_session.journey.get_entry()=={"loop":1,"chapter":1}, "compiled blank-save tent entry")
 	check(main.get("run_state")==null and main.get("player")==null and not main.has_method("_start_run"), "compiled tent has no old world or mode")
-	check(main.ui.start_screen.page==main.ui.start_screen.Page.COVER and main.ui.start_screen.Page.size()==3, "compiled campaign-only menu")
+	check(main.ui.start_screen.page==main.ui.start_screen.Page.COVER and main.ui.start_screen.Page.keys()==["COVER","CHAPTERS","SETTINGS","JOURNAL","RECOVERY"], "compiled campaign-only menu")
 	main.audio.begin_shutdown()
 	while not main.audio.is_shutdown_complete(): await process_frame
 	main.free()

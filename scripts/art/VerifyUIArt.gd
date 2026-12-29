@@ -159,7 +159,7 @@ func _reticle_probe(run_id: String) -> void:
 		canvas.add_child(boss)
 		boss._physics_process(1.41) # Explicit component entrance; no Main, natural fight or saves.
 		boss.process_mode = Node.PROCESS_MODE_DISABLED
-		var ui: Node = UIScript.new()
+		var ui: Node = preload("res://scripts/tests/fixtures/LegacyGameUI.gd").new()
 		canvas.add_child(ui)
 		ui.apply_viewport_size(Vector2(dimensions))
 		ui.hide_start_screen()

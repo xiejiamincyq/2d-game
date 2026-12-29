@@ -4,6 +4,7 @@ signal phase_changed(phase: int)
 signal combat_cue(cue: StringName)
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
 const ENTRANCE_SECONDS := 1.4
 const TRANSITION_SECONDS := 0.65
 const DURATIONS := {&"bell":[0.42,0.42,0.54],&"pendant":[0.36,0.56,0.66],&"crown":[0.36,0.48,0.60]}
@@ -220,15 +221,23 @@ func cancel_action(clear_projectiles: bool = true) -> void:
 	if is_instance_valid(boss): boss.velocity = Vector2.ZERO
 	_sample_motion(); queue_redraw(); cancelling = false
 func _draw() -> void:
-	if action_stage==Stage.WARNING and _owners_available() and _target_alive() and not target_hidden:
-		if action==&"pendant":
-			for index in pendant_origins.size(): Escape.draw_path(self,pendant_origins[index],pendant_origins[index]+pendant_headings[index]*Pendant.DISTANCE,Pendant.RADIUS)
-		elif action==&"crown":
-			var spread := 0.055+0.015*(current_phase-1)
-			for side in [-1,1]: Escape.draw_path(self,locked_origin,locked_origin+locked_direction.rotated(side*spread)*440*1.05,4)
-	if action==&"bell" and _owners_available() and _target_alive() and not target_hidden:
-		if action_stage==Stage.WARNING or (action_stage==Stage.ACTIVE and action_elapsed<=0.16):
-			strike.draw_visual(self,action_stage==Stage.ACTIVE and action_elapsed>=0.08)
+	if action_stage not in [Stage.WARNING,Stage.ACTIVE] or not _owners_available() or not _target_alive() or target_hidden: return
+	# The priest delays each release beyond the end of the warning pose.
+	var elapsed: float = action_elapsed if action_stage==Stage.WARNING else DURATIONS[action][0]+action_elapsed
+	if action==&"pendant" and not pendant_released:
+		var charge: float = elapsed/(DURATIONS[action][0]+0.1)
+		for index in pendant_origins.size():
+			var tip := pendant_origins[index]+pendant_headings[index]*Pendant.DISTANCE
+			Guide.travel_lane(self,boss.world_bounds,pendant_origins[index],tip,Pendant.RADIUS,charge,true)
+	elif action==&"crown" and crown_notes<CROWN_NOTES.size():
+		var spread := 0.055+0.015*(current_phase-1)
+		var charge: float = elapsed/(DURATIONS[action][0]+CROWN_NOTES[0])
+		if crown_notes>0: charge = (action_elapsed-CROWN_NOTES[crown_notes-1])/(CROWN_NOTES[crown_notes]-CROWN_NOTES[crown_notes-1])
+		for side in [-1,1]:
+			var tip := locked_origin+locked_direction.rotated(side*spread)*440*1.05
+			Guide.travel_lane(self,boss.world_bounds,locked_origin,tip,4,charge)
+	elif action==&"bell" and (action_stage==Stage.WARNING or action_elapsed<=0.16):
+		strike.draw_visual(self,action_stage==Stage.ACTIVE and action_elapsed>=0.08,elapsed/(DURATIONS[action][0]+0.08))
 func set_target_hidden(value: bool) -> void:
 	if value==target_hidden: return
 	target_hidden = value

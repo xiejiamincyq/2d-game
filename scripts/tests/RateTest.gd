@@ -73,12 +73,18 @@ func _initialize() -> void:
 			counter[0] += 1
 			shot.free()
 		)
-		Input.action_press("fire")
+		var target := Enemy.new()
+		target.position = Vector2(300,0)
+		target.setup(Enemy.EnemyKind.SCRAPPER, 1, root, player)
+		root.add_child(target)
+		target.set_physics_process(false)
 		var delta := 1.0 / float(hz)
 		for frame in range(hz * 10):
 			player._physics_process(delta)
 		counts.append(counter[0])
-		Input.action_release("fire")
+		if not _assert_true(player.primary_target == target and not Input.is_action_pressed("fire"), "fire rate run requires automatic targeting"):
+			return
+		target.queue_free()
 		player.queue_free()
 		await process_frame
 

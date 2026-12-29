@@ -8,18 +8,11 @@ func configure(size: Vector2,role: StringName) -> void:
 	kind = role
 	queue_redraw()
 func _draw() -> void:
+	if kind == &"reservoir":
+		preload("res://scripts/world/B1Deck.gd").draw_station(self, footprint, kind)
+		return
 	var w := footprint.x
 	var h := footprint.y
-	if kind==&"reservoir":
-		# All water decoration stays inside the actual blocked rectangle.
-		for y in range(30,int(h)-20,64):
-			for x in range(28,int(w)-24,90):
-				var at := Vector2(-w/2+x,-h+y)
-				var span := minf(30,w-12-x)
-				draw_polyline(PackedVector2Array([at,at+Vector2(span*0.3,-2),at+Vector2(span*0.7,0),at+Vector2(span,-2)]),Color("647d80"),2,true)
-		for x in range(18,int(w)-12,86):
-			draw_line(Vector2(-w/2+x,-h+8),Vector2(-w/2+minf(x+20,w-12),-h+8),Color("a1aa96"),3)
-		return
 	# Low wall crown extends above its permanent opaque collision plinth.
 	var face := Rect2(-w/2+4,-h-22,w-8,h+18)
 	draw_rect(face,Color("8b9482"))

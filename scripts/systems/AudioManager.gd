@@ -9,6 +9,9 @@ const KILL_CONFIRM_COOLDOWN := 0.045
 const SHOOT_COOLDOWN := 0.02
 const BOSS_ATTACK_CUE_COOLDOWN := 0.4
 const VOICE_POOL_SIZE := 16
+# Reserve one damage channel and two alternating shot channels. Neither can be
+# stolen by rapid coin pickups, enemy hits or the same volley's extra pellets.
+const FIRST_SHARED := 3
 const BGM_BPM := 168.0
 const BGM_BEATS_PER_BAR := 4
 const BGM_BAR_COUNT := 8
@@ -33,7 +36,8 @@ var shoot_cooldown: float = 0.0
 var boss_cue_cooldowns: Dictionary = {}
 var laser_loop_player: AudioStreamPlayer
 var voice_pool: Array[AudioStreamPlayer] = []
-var voice_cursor: int = 0
+var voice_cursor: int = FIRST_SHARED
+var shot_voice := 1
 var silent_mode := false
 var shutting_down := false
 var _playback_refs: Array[WeakRef] = []
@@ -44,6 +48,8 @@ func _ready() -> void:
 		return
 	streams["bgm"] = _make_bgm_loop()
 	streams["shoot"] = _make_gunshot()
+	streams["player_hit"] = _make_player_impact(false)
+	streams["shield_hit"] = _make_player_impact(true)
 	streams["coin"] = _make_tone(1040.0, 0.07, 0.1, 0.34, 1.35)
 	streams["pickup"] = _make_tone(760.0, 0.06, 0.1, 0.28)
 	streams["heart"] = _make_tone(620.0, 0.12, 0.08, 0.34, 1.45)
@@ -107,6 +113,9 @@ func play_shot() -> bool:
 	play("shoot")
 	return true
 
+func play_player_impact(shield_only: bool) -> void:
+	play("shield_hit" if shield_only else "player_hit")
+
 func play_kill_confirm() -> bool:
 	if shutting_down:
 		return false
@@ -161,17 +170,27 @@ func play(name: String) -> void:
 		return
 	if not streams.has(name):
 		return
-	var voice: AudioStreamPlayer = null
-	for candidate in voice_pool:
-		if not candidate.playing:
-			voice = candidate
-			break
-	if voice == null:
-		voice = voice_pool[voice_cursor]
-		voice_cursor = (voice_cursor + 1) % voice_pool.size()
+	var voice: AudioStreamPlayer
+	var gain := -8.0
+	if name in ["player_hit", "shield_hit"]:
+		voice = voice_pool[0]
+		gain = -3.5
+	elif name == "shoot":
+		voice = voice_pool[shot_voice]
+		shot_voice = 3 - shot_voice
+		gain = -5.0
+	else:
+		for index in range(FIRST_SHARED, voice_pool.size()):
+			if not voice_pool[index].playing:
+				voice = voice_pool[index]
+				break
+		if voice == null:
+			voice = voice_pool[voice_cursor]
+			voice_cursor = FIRST_SHARED if voice_cursor + 1 >= voice_pool.size() else voice_cursor + 1
+	if voice.playing:
 		voice.stop()
 	voice.stream = streams[name]
-	voice.volume_db = -8.0
+	voice.volume_db = gain
 	_play_tracked(voice)
 
 func play_bgm() -> void:
@@ -258,6 +277,31 @@ func _make_tone(freq: float, duration: float, attack: float, volume: float, swee
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sample_rate
 	wav.stereo = false
+	wav.data = data
+	return wav
+
+func _make_player_impact(shield_only: bool) -> AudioStreamWAV:
+	# A broken descending pulse for lost HP and two glass partials for armor.
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var count := int((0.155 if shield_only else 0.205) * wav.mix_rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var phase := 0.0
+	for index in count:
+		var t := float(index) / wav.mix_rate
+		var p := float(index) / (count - 1)
+		var envelope := minf(1.0, t * 600.0) * pow(1.0 - p, 1.35)
+		var sample: float
+		if shield_only:
+			sample = 0.39 * sin(TAU * t * 1190.0) + 0.25 * sin(TAU * t * 1760.0)
+			sample += 0.16 * sin(TAU * t * 474.0)
+		else:
+			phase += TAU * lerpf(385.0 if p < 0.32 else 224.0, 78.0, p) / wav.mix_rate
+			var bite := 0.36 * sin(phase) + 0.13 * sin(phase * 3.0) + 0.06 * sin(phase * 5.0)
+			sample = bite + 0.31 * sin(phase * 0.5) + 0.14 * sin(TAU * t * 2180.0) * exp(-t * 95.0)
+		data.encode_s16(index * 2, roundi(clampf(sample * envelope, -1.0, 1.0) * 32767.0))
 	wav.data = data
 	return wav
 

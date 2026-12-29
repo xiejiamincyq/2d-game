@@ -43,3 +43,4 @@ func _draw() -> void:
 	for x in [-110,0,110]:
 		draw_line(Vector2(x,-776),Vector2(x+25,-750),Color("5d6f69"),3)
 	draw_rect(bounds,Color("283b40"),false,18)
+	preload("res://scripts/world/B1Deck.gd").draw_deck(self, bounds, 3)

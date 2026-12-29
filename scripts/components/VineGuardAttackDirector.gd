@@ -3,6 +3,8 @@ extends Node2D
 signal phase_changed(phase: int)
 signal reinforcements_requested(count: int)
 signal combat_cue(cue: StringName)
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const Seed = preload("res://scripts/components/VineSeedProjectile.gd")
 const ENTRANCE_SECONDS := 1.4
 const TRANSITION_SECONDS := 0.65
@@ -44,7 +46,7 @@ func configure(actor: CharacterBody2D,target: Node2D,shots: Node) -> void:
 	boss = actor
 	target_player = target
 	projectile_parent = shots
-	show_behind_parent = true
+	z_as_relative = false; z_index = -1; show_behind_parent = true
 	set_process(false)
 	set_physics_process(false)
 
@@ -234,7 +236,7 @@ func _resolve_hit(root_time: float = -1.0,only_root: int = -1) -> void:
 	if not boss.get_world_2d().direct_space_state.intersect_ray(ray).is_empty(): return
 	if target_player.has_method("take_damage"):
 		hit_delivered = true
-		target_player.take_damage(54.0 if action==&"lash" else 60.0)
+		DamageRecap.deliver(target_player, 54.0 if action == &"lash" else 60.0, &"vine_lash" if action == &"lash" else &"vine_roots")
 
 func _release_seeds() -> void:
 	if target_hidden or state==State.DEATH or not is_instance_valid(projectile_parent): return
@@ -315,25 +317,18 @@ func _draw() -> void:
 			var stage := get_root_stage(index)
 			if stage==Stage.RECOVERY: continue
 			var at := to_local(root_centers[index])
-			draw_circle(at,ROOT_RADIUS,Color(Color("f27a4b"),0.14))
-			draw_arc(at,ROOT_RADIUS,0,TAU,48,Color("171f25"),5,true)
-			draw_arc(at,ROOT_RADIUS,0,TAU,48,Color("f27a4b"),3,true)
-			if stage==Stage.WARNING:
-				var countdown := ROOT_RADIUS*(1.0-get_root_warning_fraction(index))
-				if countdown>1: draw_arc(at,countdown,0,TAU,40,Color("f3eddc"),2,true)
+			Guide.mark(self,at,ROOT_RADIUS,get_root_warning_fraction(index),stage==Stage.ACTIVE)
 			if stage==Stage.ACTIVE:
 				for offset in [-16,0,16]:
 					var spike := PackedVector2Array([at+Vector2(offset-5,8),at+Vector2(offset,-22),at+Vector2(offset+5,8)])
 					draw_colored_polygon(spike,Color("91b47d"))
 					draw_polyline(spike+PackedVector2Array([spike[0]]),Color("171f25"),2)
 	elif action==&"lash" and action_stage==Stage.WARNING:
-		var points := PackedVector2Array([to_local(locked_origin)])
-		for index in range(25): points.append(to_local(locked_origin+locked_direction.rotated(-LASH_ARC/2+LASH_ARC*index/24)*LASH_RANGE))
-		points.append(to_local(locked_origin))
-		draw_colored_polygon(points,Color(Color("f27a4b"),0.08))
-		draw_polyline(points,Color("172026"),4,true); draw_polyline(points,Color("f27a4b"),2,true)
+		var points := PackedVector2Array()
+		for point in lash_points: points.append(to_local(point))
+		Guide.cone(self,to_local(locked_origin),points,action_elapsed/DURATIONS[action][0])
 	elif action==&"seeds" and action_stage==Stage.WARNING:
-		for index in range(0,seed_warning_paths.size(),2): Escape.draw_path(self,seed_warning_paths[index],seed_warning_paths[index+1],6)
+		for index in range(0,seed_warning_paths.size(),2): Guide.travel_lane(self,boss.world_bounds,seed_warning_paths[index],seed_warning_paths[index+1],6,action_elapsed/DURATIONS[action][0])
 	elif action==&"lash" and action_stage==Stage.ACTIVE:
 		var points := PackedVector2Array()
 		for point in lash_points: points.append(to_local(point))

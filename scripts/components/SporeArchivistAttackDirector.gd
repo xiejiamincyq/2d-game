@@ -5,6 +5,7 @@ signal combat_cue(cue: StringName)
 signal reinforcements_requested(count: int)
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
 const ENTRANCE_SECONDS := 1.4
 const TRANSITION_SECONDS := 0.65
 const DURATIONS := {&"page":[0.35,0.40,0.52],&"seal":[0.50,0.28,0.64],&"brood":[0.35,0.36,0.70]}
@@ -169,7 +170,7 @@ func cancel_action(clear_projectiles: bool = true) -> void:
 	_sample_motion()
 func _draw() -> void:
 	if action==&"page" and action_stage==Stage.WARNING and _owners_available() and _target_alive() and not target_hidden:
-		Escape.draw_path(self,locked_origin,locked_origin+locked_direction*420*1.35,Page.HIT_RADIUS)
+		Guide.travel_lane(self,boss.world_bounds,locked_origin,locked_origin+locked_direction*420*1.35,Page.HIT_RADIUS,action_elapsed/DURATIONS[action][0])
 	if action==&"seal" and action_stage in [Stage.WARNING,Stage.ACTIVE] and _owners_available() and _target_alive() and not target_hidden:
 		seal_attack.draw_visual(self,action_stage==Stage.ACTIVE,action_elapsed/DURATIONS[&"seal"][0])
 func set_target_hidden(value: bool) -> void:

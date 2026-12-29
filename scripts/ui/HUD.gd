@@ -5,6 +5,7 @@ signal pause_requested
 signal bgm_volume_changed(value: float)
 signal bgm_mute_changed(muted: bool)
 
+const Pixel = preload("res://scripts/ui/PixelUI.gd")
 const DEFAULT_GRID_TOP_MARGIN := 12
 
 var grid_margin: MarginContainer
@@ -38,6 +39,13 @@ var _charge_style_initialized := false
 var _last_charge_active := false
 var _last_charge_percent := -1
 var _grid_layout_pending := false
+var overdrive_detail: Label
+var _last_overdrive_tenth := -1
+var _chapter_layout := false
+var _obstruction_clock := 0.0
+var _stats_fade_remaining := 0.0
+var _stage_fade_remaining := 0.0
+var _faded_cards: Array[Control] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -67,10 +75,11 @@ func _build_hud() -> void:
 	var health_row := HBoxContainer.new()
 	health_row.add_theme_constant_override("separation", 8)
 	health_value_label = _make_label("100 / 100")
-	health_bar = _make_bar(Color("f27a4b"))
+	health_bar = _make_bar(Pixel.RED)
 	shield_value_label = _make_label("护盾 0 / 60")
-	health_row.add_child(_make_label("生命"))
+	health_row.add_child(Pixel.icon("heart", Pixel.RED, 2))
 	health_row.add_child(health_value_label)
+	health_row.add_child(Pixel.icon("shield", Pixel.CYAN, 2))
 	health_row.add_child(shield_value_label)
 	health_box.add_child(health_row)
 	health_box.add_child(health_bar)
@@ -81,7 +90,11 @@ func _build_hud() -> void:
 	level_label = _make_title("火力:1  机动:1  工程:1")
 	coin_value_label = _make_label("金币 0")
 	progression_box.add_child(level_label)
-	progression_box.add_child(coin_value_label)
+	var wallet := HBoxContainer.new()
+	wallet.add_child(Pixel.icon("coin", Pixel.GOLD, 2))
+	coin_value_label.add_theme_color_override("font_color", Pixel.GOLD)
+	wallet.add_child(coin_value_label)
+	progression_box.add_child(wallet)
 	progression_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	grid.add_child(progression_box.get_parent())
 
@@ -138,10 +151,10 @@ func _build_hud() -> void:
 	overdrive_panel.position = Vector2(-155, -62)
 	overdrive_panel.custom_minimum_size = Vector2(310, 44)
 	var overdrive_style := StyleBoxFlat.new()
-	overdrive_style.bg_color = Color("f3eddc")
-	overdrive_style.border_color = Color("123b3b")
+	overdrive_style.bg_color = Color("180829")
+	overdrive_style.border_color = Pixel.LILAC
 	overdrive_style.set_border_width_all(3)
-	overdrive_style.set_corner_radius_all(8)
+	overdrive_style.set_corner_radius_all(0)
 	overdrive_style.set_content_margin_all(8)
 	overdrive_panel.add_theme_stylebox_override("panel", overdrive_style)
 	var overdrive_row := HBoxContainer.new()
@@ -149,7 +162,8 @@ func _build_hud() -> void:
 	overdrive_label = _make_label("超载 0%")
 	overdrive_label.custom_minimum_size.x = 76.0
 	overdrive_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	overdrive_label.add_theme_color_override("font_color", Color("123b3b"))
+	overdrive_label.add_theme_color_override("font_color", Color("fff2cd"))
+	overdrive_row.add_child(Pixel.icon("bolt", Pixel.PINK, 2))
 	overdrive_row.add_child(overdrive_label)
 	overdrive_bar = _make_bar(Color("35b8ac"))
 	overdrive_bar.max_value = 100.0
@@ -190,6 +204,98 @@ func _build_hud() -> void:
 	add_child(toast_overlay)
 	_build_bottom_status_layout()
 
+func enable_chapter_layout(volume_parent: Container) -> void:
+	if _chapter_layout:
+		return
+	_chapter_layout = true
+	bgm_volume_slider.reparent(volume_parent, false)
+	bgm_volume_slider.custom_minimum_size = Vector2(200, 44)
+	bgm_volume_slider.focus_mode = Control.FOCUS_ALL
+	pause_button.custom_minimum_size.x = 68
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wave_label.add_theme_font_size_override("font_size", 15)
+	level_label.add_theme_font_size_override("font_size", 15)
+	var widths := [238, 184, 286, 160]
+	for index in widths.size():
+		var card: PanelContainer = grid.get_child(index)
+		card.custom_minimum_size = Vector2(widths[index], 54)
+		var style := card.get_theme_stylebox("panel") as StyleBoxFlat
+		style.content_margin_top = 5
+		style.content_margin_bottom = 5
+		style.shadow_size = 2
+		card.get_child(0).add_theme_constant_override("separation", 1)
+	_faded_cards = [grid.get_child(1), grid.get_child(2)]
+	# The combo no longer competes with the Boss bar and incoming enemies.
+	var chips := HBoxContainer.new()
+	chips.name = "ChargeAndCombo"
+	chips.add_theme_constant_override("separation", 8)
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chips.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bottom_status_stack.add_child(chips)
+	overdrive_panel.reparent(chips, false)
+	combo_panel.reparent(chips, false)
+	combo_panel.custom_minimum_size = Vector2(116, 44)
+	var combo_style := overdrive_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	combo_panel.add_theme_stylebox_override("panel", combo_style)
+	overdrive_detail = _make_label("")
+	overdrive_detail.name = "OverdriveTimer"
+	overdrive_detail.add_theme_color_override("font_color", Color("ffb372"))
+	overdrive_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	overdrive_detail.hide()
+	overdrive_bar.get_parent().add_child(overdrive_detail)
+	_refresh_grid_columns()
+
+func update_threats(delta: float, enemies: Array, projectiles: Node, player: Node2D) -> void:
+	# Actor anchors sit below heads and health ticks. Include their visible
+	# height and motion between samples. Health and pause stay solid.
+	if not _chapter_layout:
+		return
+	_obstruction_clock -= delta
+	_stats_fade_remaining -= delta
+	_stage_fade_remaining -= delta
+	if _obstruction_clock > 0:
+		return
+	_obstruction_clock = 1.0 / 24.0
+	var world_to_hud := get_viewport().get_canvas_transform()
+	var stats_rect := _faded_cards[0].get_global_rect()
+	var stage_rect := _faded_cards[1].get_global_rect()
+	var stats_area := stats_rect.grow_individual(36, 28, 36, 86)
+	var stage_area := stage_rect.grow_individual(36, 28, 36, 86)
+	var player_at := world_to_hud * player.global_position
+	var stats_busy := stats_area.has_point(player_at)
+	var stage_busy := stage_area.has_point(player_at)
+	for actor in enemies:
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion():
+			continue
+		var at: Vector2 = world_to_hud * actor.global_position
+		stats_busy = stats_busy or stats_area.has_point(at)
+		stage_busy = stage_busy or stage_area.has_point(at)
+		if stats_busy and stage_busy:
+			break
+	if not stats_busy or not stage_busy:
+		stats_area = stats_rect.grow(30)
+		stage_area = stage_rect.grow(30)
+		for projectile in projectiles.get_children():
+			if not projectile is Node2D or projectile.is_queued_for_deletion():
+				continue
+			if projectile is Projectile:
+				if projectile.target_group != &"player":
+					continue
+			elif projectile.get("target_player") == null and not projectile.is_in_group(&"enemies"):
+				continue
+			var at: Vector2 = world_to_hud * projectile.global_position
+			stats_busy = stats_busy or stats_area.has_point(at)
+			stage_busy = stage_busy or stage_area.has_point(at)
+			if stats_busy and stage_busy:
+				break
+	if stats_busy:
+		_stats_fade_remaining = 0.12
+	if stage_busy:
+		_stage_fade_remaining = 0.12
+	_faded_cards[0].modulate.a = 0.24 if _stats_fade_remaining > 0 else 1.0
+	_faded_cards[1].modulate.a = 0.24 if _stage_fade_remaining > 0 else 1.0
+
 func _build_bottom_status_layout() -> void:
 	bottom_status_stack = VBoxContainer.new()
 	bottom_status_stack.name = "BottomStatusStack"
@@ -218,14 +324,14 @@ func _make_card() -> VBoxContainer:
 	panel.custom_minimum_size = Vector2(210, 80)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("f3eddc")
-	style.border_color = Color("123b3b")
+	style.bg_color = Color("180829")
+	style.border_color = Pixel.LILAC
 	style.set_border_width_all(3)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(0)
 	style.set_content_margin_all(10)
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
-	style.shadow_color = Color("123b3b33")
+	style.shadow_color = Color("110622aa")
 	style.shadow_size = 4
 	panel.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
@@ -237,7 +343,7 @@ func _make_title(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 17)
-	label.add_theme_color_override("font_color", Color("123b3b"))
+	label.add_theme_color_override("font_color", Color("fff2cd"))
 	return label
 
 func _make_label(text: String) -> Label:
@@ -254,14 +360,22 @@ func _make_bar(color: Color) -> ProgressBar:
 	bar.custom_minimum_size = Vector2(180, 14)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
-	fill.set_corner_radius_all(3)
+	fill.set_corner_radius_all(0)
 	bar.add_theme_stylebox_override("fill", fill)
 	var background := StyleBoxFlat.new()
-	background.bg_color = Color("d9e4cd")
-	background.border_color = Color("123b3b")
+	background.bg_color = Color("45245a")
+	background.border_color = Pixel.PLUM
 	background.set_border_width_all(1)
-	background.set_corner_radius_all(3)
+	background.set_corner_radius_all(0)
 	bar.add_theme_stylebox_override("background", background)
+	var ticks := Control.new()
+	ticks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.add_child(ticks)
+	ticks.draw.connect(func() -> void:
+		for i in range(1, 10):
+			ticks.draw_rect(Rect2(roundf(ticks.size.x * i / 10.0) - 1, 0, 3, ticks.size.y), Pixel.INK)
+	)
 	return bar
 
 func apply_viewport_size(viewport_size: Vector2) -> void:
@@ -316,17 +430,24 @@ func set_run_stats(kills: int, elapsed_seconds: float) -> void:
 func set_combo(count: int) -> void:
 	combo_panel.visible = count > 1
 	combo_label.text = "连杀 x%d" % count
-	combo_label.add_theme_color_override("font_color", Color("123b3b"))
+	combo_label.add_theme_color_override("font_color", Color("fff2cd"))
 
 func clear_combo() -> void:
 	combo_panel.visible = false
 
 func set_overdrive(active: bool, remaining: float = 0.0) -> void:
+	if _chapter_layout:
+		var tenth := maxi(1, roundi(remaining * 10.0)) if active else -1
+		if _last_overdrive_tenth != tenth:
+			overdrive_detail.visible = active
+			overdrive_detail.text = "%.1fs  无敌 · 全武器强化" % (tenth / 10.0) if active else ""
+			_last_overdrive_tenth = tenth
+		return
 	if not active:
 		return
 	combo_panel.visible = true
 	combo_label.text = "超载 %.1fs  无敌 · 全武器强化" % maxf(0.0, remaining)
-	combo_label.add_theme_color_override("font_color", Color("8f3b22"))
+	combo_label.add_theme_color_override("font_color", Color("ffd140"))
 
 func set_overdrive_charge(value: float, active: bool) -> void:
 	var clamped_value := clampf(value, 0.0, 100.0)
@@ -340,7 +461,7 @@ func set_overdrive_charge(value: float, active: bool) -> void:
 		_set_bar_fill_color(overdrive_bar, Color("f27a4b") if active else Color("35b8ac"))
 		var panel_style := overdrive_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if panel_style != null:
-			panel_style.border_color = Color("8f3b22") if active else Color("123b3b")
+			panel_style.border_color = Color("ffd140") if active else Pixel.LILAC
 	_charge_style_initialized = true
 	_last_charge_active = active
 	_last_charge_percent = percent
@@ -354,7 +475,11 @@ func set_collection_window(remaining: float, duration: float) -> void:
 	var safe_duration := maxf(duration, 0.01)
 	collection_bar.max_value = safe_duration
 	collection_bar.value = clampf(remaining, 0.0, safe_duration)
-	collection_label.text = "倒计时：%.1fs" % maxf(0.0, remaining)
+	if _chapter_layout:
+		var benefit := "超载计时暂停" if _last_charge_active else "保留当前充能"
+		collection_label.text = "拾取  %.1fs   ·   %s" % [maxf(0.0, remaining), benefit]
+	else:
+		collection_label.text = "倒计时：%.1fs" % maxf(0.0, remaining)
 	collection_panel.visible = remaining > 0.0
 	collection_panel.modulate.a = clampf(remaining / 0.35, 0.0, 1.0)
 

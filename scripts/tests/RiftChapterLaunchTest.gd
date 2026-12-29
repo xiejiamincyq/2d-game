@@ -32,7 +32,9 @@ func run() -> void:
 			if not chapter.director.get_active_enemies().is_empty(): break
 		check(chapter.map.rift_field.active and not chapter.director.get_active_enemies().is_empty(),"Back fixture lacks actual live sixth combat")
 		chapter._toggle_pause(); chapter.audio.set_bgm_volume(0.37); chapter.audio.set_bgm_muted(true)
-		chapter.ui.return_button.pressed.emit(); await process_frame; await process_frame
+		chapter.ui.return_button.pressed.emit()
+		check(chapter.ui.confirm_button.is_visible_in_tree() and not chapter.leaving, "living battle should require confirmation")
+		chapter.ui.confirm_button.pressed.emit(); await process_frame; await process_frame
 		main = current_scene
 		check(main.get_script()==Main and main._can_start_campaign_chapter(6) and not main._can_start_campaign_chapter(7),"Back loses sixth or creates seventh")
 		check(main.campaign_store_path==path and is_equal_approx(main.audio.bgm_volume_linear,0.37) and main.audio.bgm_muted,"Back loses actual save path/audio preferences")

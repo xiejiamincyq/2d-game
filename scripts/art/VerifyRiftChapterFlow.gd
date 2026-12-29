@@ -46,7 +46,7 @@ func prepare_progress(path: String) -> bool:
 		if not prerequisite.record_boss_defeat(chapter): return false
 	return not FileAccess.file_exists(path) and Store.new(path).save_progress(prerequisite)
 func proof_scope() -> String:
-	return "Actual Main -> Rift in GPU SubViewport; ordinary UI/pointer/movement/fire/dash -> real sixth Boss defeat, saved campaign complete and no chapter7. Prerequisites1..5 prepared in a fresh isolated evidence save. No actor stats/direct damage/in-run reward writes. Not OS desktop input, human playtest, performance or full fresh-save six-chapter acceptance."
+	return "Actual Main -> Rift in GPU SubViewport; ordinary UI, movement, dash and automatic nearest-enemy fire -> real sixth Boss defeat, saved campaign complete and no chapter7. Prerequisites1..5 prepared in a fresh isolated evidence save. No actor stats/direct damage/in-run reward writes. Not OS desktop input, human playtest, performance or full fresh-save six-chapter acceptance."
 func _click(button: Button) -> void:
 	var chapter = actual_scene()
 	if chapter.has_method("_chapter_number") and chapter._chapter_number()==6 and button==chapter.ui.supply_button and selected_route==&"risk":

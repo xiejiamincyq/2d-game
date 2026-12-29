@@ -1,5 +1,17 @@
 # 测试与验收
 
+B1 六章旅程新增 `B1PlayerFeedbackTest`、`B1EnemyMotionTest`、`BossTelegraphTest`，覆盖射击和护盾、掉血的动画与音频，十二种区域敌人的动作，首领预警的地形和边界检测。通过 `scripts/art/RenderBossFairnessWarnings.gd` 检查六章预警画面。导出验收使用 `scripts/tests/verify_endless_package.ps1`，确认主入口和自动攻击来自同一个资源包。
+
+## 旅程版新增检查
+
+12 月新增的最近目标自动攻击、整备稀疏卡池、连续继承、存档恢复、首领退出时序、主菜单按键、整备焦点、战斗提示、地形接触和受击反馈都已注册到严格套件。具体适用范围与分组见[旅程改进说明](journey-20261213.md)。
+
+以下三种检查使用不同的运行条件。请先在 Godot 4.7 stable 导入当前工程，并且为每个新批次选一个未使用过的名称。扩展脚本使用 PowerShell 7。
+
+- 构筑对照用 `python -B scripts/tests/measure_campaign_builds.py --batch builds_01 --jobs 3 --timeout 480`。结果在 `build/diagnostics/campaign-builds/builds_01/`。先加 `--dry-run` 可查看矩阵。原生输入模拟下的正常阵亡计入结果，非法坐标、报告问题、进程错误、超时或来源变更会令批次失败。
+- 同包验证用 `pwsh -NoProfile -File scripts/tests/verify_endless_package.ps1 -CandidateId journey-01`。成品在 `build/playtest/journey-01/`，报告与截图在 `build/diagnostics/campaign-goal/journey-01*`。需要对应 Windows 导出模板和实际图形设备。外部脚本使用 `--main-pack` 加载成品 PCK，单独验证 EXE 启动。
+- 两轮输入链命令见下文。若需避免测试窗口遮挡，可仅在当前测试进程设置 `$env:WASTELAND_OFFSCREEN='1'`。实时时钟测试可选 `$env:WASTELAND_PROFILE_QUIET='1'`，只将作者工具进程的主音频总线静音，保留实际驱动、播放节点和采样记录。在报告中核对 `master_output_muted`，这种测量不能证明人耳听感。
+
 ## 标准命令
 
 2026-10-30 可读性优化新增 `HUDUsabilityTest`：真实章节主题下三尺寸的卡片高度、长数值自适应/恢复、健康与护盾布局、整秒/击杀即时刷新、超载切换及六关介绍。可传一个全新 `res://build/diagnostics/...` 路径，在非 headless 引擎中保存同状态截图；组件画面不替代真实六关同包战斗验证。`scripts/art/MeasureHUDRefresh.gd` 接收全新报告路径，仅测孤立 HUD 重复更新成本，不是整局 FPS。
@@ -22,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts/tests/run_tests.ps1 -Group pyth
 
 ## 当前无尽旅程的正常输入链
 
-`run_campaign_chain.ps1`是旧Progress六关诊断，不适用于当前Journey，无权充作无尽两轮成绩。当前工具通过真实游戏移动/射击/UI完成Boss与继承，每段启动新进程，只接续已验收的上一实际存档；不得拷贝测试构造的通关标志。
+`run_campaign_chain.ps1`是旧Progress六关诊断，不适用于当前Journey，无权充作无尽两轮成绩。当前工具只操作移动、冲刺和界面。主武器用游戏本身的自动攻击逻辑，按发射信号核对最近目标、首领受瞄准次数和手动开火输入。每段启动新进程，只接续已验收的上一实际存档。禁止拷贝测试构造的通关标志。
 
 ```powershell
 pwsh -NoProfile -File scripts/tests/run_endless_campaign.ps1 -EvidenceId fresh_endless_run -ProfileMode all -StopAfterStage 1

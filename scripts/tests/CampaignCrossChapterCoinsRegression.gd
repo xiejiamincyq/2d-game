@@ -26,7 +26,10 @@ func _collect_real_drops(chapter: Node) -> void:
 	await process_frame
 
 func _battle(chapter: Node) -> void:
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state == chapter.director.State.COMBAT and not paused, "UI must start actual combat")
 	chapter.director.set_process(false)
 	chapter.player.set_physics_process(false)
@@ -90,7 +93,6 @@ func _run() -> void:
 	await _battle(chapter)
 	chapter.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(chapter), "real finale reward transaction before Boss")
-	chapter.ui.proceed_button.pressed.emit()
 	var boss = chapter.director.get_active_boss()
 	check(boss != null, "real Boss spawned")
 	for frame in 360:
@@ -105,6 +107,8 @@ func _run() -> void:
 	check(chosen.kind != "evolution" and int(chapter.growth.upgrade_counts.get(selected_id, 0)) > 0, "UI inheritance must be a genuinely earned ordinary card")
 	chapter.ui.carry_selector.select(1)
 	chapter.ui.carry_selector.item_selected.emit(1)
+	check(chapter.session.has_pending_clear() and chapter.ui.confirm_button.is_visible_in_tree(), "preview consumed the reward")
+	chapter.ui.confirm_button.pressed.emit()
 	check(chapter.clear_saved and chapter.director.state == chapter.director.State.CLEARED, "real accepted clear and save")
 	var balance: int = chapter.growth.coins
 	check(balance > 0, "real drops and route must create nonzero balance")

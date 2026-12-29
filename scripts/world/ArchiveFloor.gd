@@ -36,3 +36,4 @@ func _draw() -> void:
 		draw_line(Vector2(side*150,-780),Vector2(side*150,-562),Color("747f65"),3)
 		draw_line(Vector2(side*150,-780),Vector2(side*82,-740),Color("747f65"),3)
 	draw_rect(bounds,Color("203533"),false,18)
+	preload("res://scripts/world/B1Deck.gd").draw_deck(self, bounds, 4)

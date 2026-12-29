@@ -4,6 +4,8 @@ extends Control
 signal start_requested
 signal chapter_requested(chapter: int)
 signal quit_requested
+signal recovery_requested(id: String)
+signal recheck_requested
 signal bgm_volume_changed(value: float)
 signal bgm_mute_changed(muted: bool)
 
@@ -13,12 +15,20 @@ const EntryPolicy = preload("res://scripts/systems/CampaignEntryPolicy.gd")
 const MenuTheme = preload("res://scripts/ui/CampaignMenuTheme.gd")
 const Backdrop = preload("res://scripts/ui/CampaignAnimatedBackdrop.gd")
 const RegionIcon = preload("res://scripts/ui/CampaignRegionIcon.gd")
-enum Page { COVER, CHAPTERS, SETTINGS }
+const FieldGuide = preload("res://scripts/ui/CampaignFieldGuide.gd")
+const Recovery = preload("res://scripts/ui/CampaignRecoveryPanel.gd")
+enum Page { COVER, CHAPTERS, SETTINGS, JOURNAL, RECOVERY }
 
 var page := Page.COVER
 var selected_chapter := 1
 var start_button: Button
 var regions_button: Button
+var journal_button: Button
+var recovery_button: Button
+var journal: FieldGuide
+var recovery: Recovery
+var _body: HBoxContainer
+var _counts: Dictionary = {}
 var settings_button: Button
 var quit_button: Button
 var back_button: Button
@@ -62,12 +72,15 @@ func _ready() -> void:
 	_header = VBoxContainer.new()
 	_header.add_theme_constant_override("separation", 5)
 	column.add_child(_header)
-	_kicker = _label("巡界档案 / FIELD JOURNAL", 17, Color("c1caa8"))
-	_title = _label("废土清剿协议", 38, Color("f3eddc"))
-	_subtitle = _label("带上火种，穿过雾与废墟。", 18, Color("c1caa8"))
+	_kicker = _label("B1    /    六章无尽旅程", 17, Color("47f7db"))
+	_title = _label("废土清剿协议", 38, Color("fff2cd"))
+	_subtitle = _label("WASTELAND   PROTOCOL", 18, Color("47f7db"))
+	_title.add_theme_color_override("font_outline_color", Color("100522"))
+	_title.add_theme_constant_override("outline_size", 6)
 	for label in [_kicker, _title, _subtitle]:
 		_header.add_child(label)
 	var body := HBoxContainer.new()
+	_body = body
 	body.size_flags_vertical = SIZE_EXPAND_FILL
 	column.add_child(body)
 	cover_panel = PanelContainer.new()
@@ -77,7 +90,14 @@ func _ready() -> void:
 	var actions := _box(cover_panel)
 	actions.add_child(_label("整备帐篷", 22))
 	start_button = _button(actions, "开始探索", request_primary)
-	regions_button = _button(actions, "六区档案", func() -> void: show_page(Page.CHAPTERS))
+	var browse := HBoxContainer.new()
+	browse.add_theme_constant_override("separation", 10)
+	actions.add_child(browse)
+	regions_button = _button(browse, "六区档案", func() -> void: show_page(Page.CHAPTERS))
+	journal_button = _button(browse, "继承手册", func() -> void: show_page(Page.JOURNAL))
+	recovery_button = _button(browse, "检查存档", func() -> void: show_page(Page.RECOVERY))
+	for button in [regions_button, journal_button, recovery_button]:
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
 	settings_button = _button(actions, "声音设置", func() -> void: show_page(Page.SETTINGS))
 	quit_button = _button(actions, "退出游戏", func() -> void: quit_requested.emit())
 	var notice := _label("每六关为一轮；击败首领后解锁下一关。\n通关可继承一项能力，金币跨关保留。", 16)
@@ -126,7 +146,7 @@ func _ready() -> void:
 	launch_button = _button(detail_row, "区域制作中", _launch)
 	launch_button.size_flags_vertical = SIZE_SHRINK_CENTER
 	launch_button.custom_minimum_size.x = 174
-	storage_label = _label("", 16, Color("874629"))
+	storage_label = _label("", 16, Color("ffad86"))
 	storage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	regions.add_child(storage_label)
 	_settings_panel = PanelContainer.new()
@@ -149,7 +169,9 @@ func _ready() -> void:
 	mute_button.toggled.connect(func(value: bool) -> void: bgm_mute_changed.emit(value))
 	settings.add_child(mute_button)
 	settings.add_child(_label("音量与游戏内音乐设置同步。", 16))
-	_footer = _label("WASD 移动 · 鼠标射击 · 空格暂停    |    六关无尽 / 原生纸偶", 16, Color("c1caa8"))
+	_footer = _label("WASD 移动   ·   自动攻击最近的敌人   ·   右键沿移动方向冲刺   ·   空格暂停   ·   Esc 返回", 16, Color("fff2cd"))
+	_footer.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_footer.add_theme_stylebox_override("normal", MenuTheme.box(Color("180829f5"), Color.TRANSPARENT, 0, 6))
 	column.add_child(_footer)
 	set_campaign(_progress)
 	apply_viewport_size(size)
@@ -161,7 +183,7 @@ func _box(parent: Node) -> VBoxContainer:
 	parent.add_child(result)
 	return result
 
-func _label(text: String, font_size: int, color := MenuTheme.INK) -> Label:
+func _label(text: String, font_size: int, color := MenuTheme.TEXT) -> Label:
 	var result := Label.new()
 	result.text = text
 	result.add_theme_font_size_override("font_size", font_size)
@@ -181,13 +203,27 @@ func set_bgm_state(volume: float, muted: bool) -> void:
 	volume_slider.set_value_no_signal(clampf(volume, 0, 1))
 	mute_button.set_pressed_no_signal(muted)
 
-func set_journey(entry: Dictionary, build: Dictionary, pending: bool) -> void:
+func set_journey(entry: Dictionary, build: Dictionary, pending: bool, is_new := false) -> void:
 	if not _storage_notice.is_empty():
 		return
 	_pending_chapter = int(entry.chapter) if pending else 0
-	start_button.text = "领取通关继承 · 第%d关" % int(entry.chapter) if pending else "继续旅程 · 第%d轮第%d关" % [int(entry.loop), int(entry.chapter)]
+	_counts = build.inherited_counts.duplicate()
+	var action := "开始旅程" if is_new else "继续旅程"
+	start_button.text = "领取通关继承 · 第%d关" % int(entry.chapter) if pending else "%s · 第%d轮第%d关" % [action, int(entry.loop), int(entry.chapter)]
 	_cover_notice.text = "金币 %d · 已继承 %d 项能力\n六关为一轮；第六关后继续下一轮。" % [int(build.coins), (build.inherited_counts as Dictionary).size()]
+	if is_new:
+		_cover_notice.text = "击败首领，继承一项能力。\n金币跨关保留，六关后进入下一轮。"
 	select_chapter(int(entry.chapter))
+
+func set_recovery_options(options: Array[Dictionary]) -> void:
+	if recovery == null:
+		recovery = Recovery.new()
+		_body.add_child(recovery)
+		recovery.hide()
+		recovery.recheck_requested.connect(func() -> void: recheck_requested.emit())
+		recovery.confirmation_requested.connect(func(id: String) -> void: recovery_requested.emit(id))
+	recovery.set_options(_storage_notice, options)
+	_link_focus()
 
 ## Copies the progression model. Readiness is explicit and defaults to none.
 ## A nonempty storage notice blocks chapter launch; no alternate game mode exists.
@@ -199,6 +235,11 @@ func set_campaign(progress: CampaignProgress, ready_chapters: Array[int] = [], s
 		if chapter >= 1 and chapter <= 6 and chapter not in _ready_chapters:
 			_ready_chapters.append(chapter)
 	_storage_notice = storage_notice
+	_counts.clear()
+	journal_button.visible = storage_notice.is_empty()
+	recovery_button.visible = not storage_notice.is_empty()
+	if recovery != null:
+		recovery.set_options(storage_notice, [])
 	var target := EntryPolicy.default_chapter(_progress, _ready_chapters, storage_notice.is_empty())
 	start_button.disabled = target == 0
 	if not storage_notice.is_empty():
@@ -255,22 +296,40 @@ func request_primary() -> void:
 	start_requested.emit()
 
 func show_page(next: Page) -> void:
-	if next not in [Page.COVER,Page.CHAPTERS,Page.SETTINGS]: return
+	if next not in Page.values():
+		return
+	if next == Page.JOURNAL:
+		if not _storage_notice.is_empty():
+			return
+		if journal == null:
+			journal = FieldGuide.new()
+			_body.add_child(journal)
+			journal.controls_changed.connect(_link_focus)
+		journal.set_build(_counts)
+	elif next == Page.RECOVERY:
+		if _storage_notice.is_empty():
+			return
+		if recovery == null:
+			set_recovery_options([])
 	page = next
 	cover_panel.visible = page == Page.COVER
 	_regions_panel.visible = page == Page.CHAPTERS
 	_settings_panel.visible = page == Page.SETTINGS
-	_title.text = ["废土清剿协议", "六区档案", "声音设置"][page]
+	if journal != null:
+		journal.visible = page == Page.JOURNAL
+	if recovery != null:
+		recovery.visible = page == Page.RECOVERY
+	_title.text = ["废土清剿协议", "六区档案", "声音设置", "继承手册", "检查存档"][page]
 	_kicker.visible = page == Page.COVER
 	_subtitle.visible = page == Page.COVER
-	# One common Back target for keyboard and integration callers.
-	if page == Page.SETTINGS:
-		var panel := _settings_panel
-		back_button.reparent(panel.get_child(0))
-		panel.get_child(0).move_child(back_button, 0)
-	elif back_button.get_parent() != _back_row:
-		back_button.reparent(_back_row)
-		_back_row.move_child(back_button, 0)
+	var parent: Node = _back_row
+	match page:
+		Page.SETTINGS: parent = _settings_panel.get_child(0)
+		Page.JOURNAL: parent = journal.toolbar
+		Page.RECOVERY: parent = recovery.toolbar
+	if back_button.get_parent() != parent:
+		back_button.reparent(parent, false)
+		parent.move_child(back_button, 0)
 	_link_focus()
 	((regions_button if start_button.disabled else start_button) if page == Page.COVER else back_button).grab_focus()
 
@@ -285,12 +344,20 @@ func get_active_controls() -> Array[Control]:
 	var result: Array[Control] = [_title, _footer]
 	match page:
 		Page.COVER:
-			result.append_array([cover_panel, start_button, regions_button, settings_button, quit_button])
+			result.append_array([cover_panel, start_button, regions_button, journal_button if journal_button.visible else recovery_button, settings_button, quit_button])
 		Page.CHAPTERS:
 			result.append_array([_regions_panel, back_button, _progress_label, detail_label, launch_button])
 			result.append_array(chapter_buttons)
 		Page.SETTINGS:
 			result.append_array([_settings_panel, back_button, volume_slider, mute_button])
+		Page.JOURNAL:
+			result.append_array([journal, back_button, journal.heading, journal.details, journal.rule, journal.summary])
+			result.append_array(journal.focus_targets())
+		Page.RECOVERY:
+			result.append_array([recovery, back_button, recovery.reason, recovery.instructions])
+			if recovery.preview.visible:
+				result.append(recovery.preview)
+			result.append_array(recovery.focus_targets())
 	return result
 
 func _link_focus() -> void:
@@ -299,7 +366,7 @@ func _link_focus() -> void:
 		Page.COVER:
 			if not start_button.disabled:
 				controls.append(start_button)
-			controls.append_array([regions_button, settings_button, quit_button])
+			controls.append_array([regions_button, journal_button if journal_button.visible else recovery_button, settings_button, quit_button])
 		Page.CHAPTERS:
 			controls = [back_button]
 			controls.append_array(chapter_buttons)
@@ -307,6 +374,12 @@ func _link_focus() -> void:
 				controls.append(launch_button)
 		Page.SETTINGS:
 			controls = [back_button, volume_slider, mute_button]
+		Page.JOURNAL:
+			controls = [back_button]
+			controls.append_array(journal.focus_targets())
+		Page.RECOVERY:
+			controls = [back_button]
+			controls.append_array(recovery.focus_targets())
 	for i in controls.size():
 		var before := controls[(i - 1 + controls.size()) % controls.size()]
 		var after := controls[(i + 1) % controls.size()]

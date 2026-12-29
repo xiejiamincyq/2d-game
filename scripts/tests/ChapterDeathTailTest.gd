@@ -21,7 +21,6 @@ func _run() -> void:
 	await _battle(chapter)
 	chapter.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(chapter), "real finale UI failed")
-	chapter.ui.proceed_button.pressed.emit()
 	var boss: Node = chapter.director.get_active_boss()
 	for frame in 360:
 		if boss.entrance_resolved: break

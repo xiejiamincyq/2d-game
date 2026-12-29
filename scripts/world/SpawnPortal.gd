@@ -6,6 +6,8 @@ signal closed(portal: Node)
 
 enum State { WARNING, BURST, CLOSED }
 
+const WARNING_TEXTURE = preload("res://assets/art/environment/b1/warning.png")
+const BURST_TEXTURE = preload("res://assets/art/environment/b1/burst.png")
 const CYAN := Color("33fff2")
 const MAGENTA := Color("f559bf")
 const ORANGE := Color("ff571f")
@@ -58,10 +60,8 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if state == State.CLOSED:
 		return
-	var pulse := 0.5 + 0.5 * sin(state_time * 12.0)
-	var radius := 30.0 if state == State.WARNING else 42.0
-	var inner_color := Color(MAGENTA, 0.24 + pulse * 0.12)
-	var ring_color := Color(ORANGE if state == State.WARNING else CYAN, 0.72 + pulse * 0.22)
-	draw_circle(Vector2.ZERO, radius * (0.72 + pulse * 0.08), inner_color)
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, ring_color, 2.5)
-	draw_arc(Vector2.ZERO, radius * 0.52, -state_time * 4.0, TAU - state_time * 4.0, 18, Color(CYAN, 0.8), 1.5)
+	var warning := state == State.WARNING
+	var sprite: Texture2D = WARNING_TEXTURE if warning else BURST_TEXTURE
+	var size := sprite.get_size() * (3.0 if warning else 4.0)
+	var pulse := 1.0 if int(state_time * 9.0) % 2 == 0 else 0.76
+	draw_texture_rect(sprite, Rect2(-size * 0.5, size), false, Color(1, 1, 1, pulse))

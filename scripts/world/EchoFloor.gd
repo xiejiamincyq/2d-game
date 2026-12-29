@@ -33,3 +33,4 @@ func _draw() -> void:
 	draw_rect(platform,Color("514754")); draw_rect(platform.grow(-14),Color("887967"),false,3)
 	for side in [-1,1]: draw_line(Vector2(side*144,-780),Vector2(side*144,-568),Color("706271"),2)
 	draw_rect(bounds,Color("26222f"),false,18)
+	preload("res://scripts/world/B1Deck.gd").draw_deck(self, bounds, 5)

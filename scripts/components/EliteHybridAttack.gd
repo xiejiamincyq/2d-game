@@ -1,4 +1,5 @@
 extends RefCounted
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainAttack=preload("res://scripts/components/TerrainAttackDamage.gd")
 const TerrainQuery=preload("res://scripts/components/TerrainDamageQuery.gd")
 ## Ordinary hybrid attack. Animation reads this clock; never emits gameplay.
@@ -74,7 +75,7 @@ func _resolve_player_hit(actor: CharacterBody2D,target: Node2D) -> void:
 	var wall := actor.get_world_2d().direct_space_state.intersect_ray(ray)
 	if not wall.is_empty() and wall.collider!=target: return
 	did_hit = true
-	target.take_damage(actor.contact_damage)
+	DamageRecap.deliver(target, actor.contact_damage, &"elite_sweep")
 func draw_strikes(canvas: Node2D,actor: Node2D) -> void:
 	if stage!=Stage.ACTIVE or mode!=Mode.SWEEP: return
 	var base := actor.to_local(origin)

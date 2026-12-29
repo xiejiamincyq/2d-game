@@ -71,11 +71,11 @@ func _initialize() -> void:
 	if not _assert_true(swept_target.burn_count == 0, "a brief swept hit ignited an enemy before the 0.6 second threshold"):
 		return
 	if not _assert_true(
-		player.drone_reticles.size() == 1
-		and player.drone_reticles[0].visible
-		and player.drone_reticles[0].global_position.is_equal_approx(lock_target.global_position)
-		and player.drone_reticles[0].RETICLE_COLOR.is_equal_approx(Color("35b8ac")),
-		"small friendly teal lock reticle did not follow the selected target"
+		player.drone_targets.size() == 1
+		and player.drone_targets[0] == lock_target
+		and player.drone_lasers[0].visible
+		and player.projectile_parent.find_children("*", "DroneLockReticle", true, false).is_empty(),
+		"drone must track the intended target and draw only the beam"
 	):
 		return
 

@@ -5,6 +5,7 @@ signal health_changed(current: float, maximum: float)
 signal shield_changed(current: float, maximum: float)
 signal died
 signal fired(projectile: Node)
+signal impact_received(shield_only: bool)
 signal laser_active_changed(active: bool)
 signal entrance_finished
 
@@ -13,11 +14,12 @@ const GrenadeProjectileScript = preload("res://scripts/components/GrenadeProject
 const HealthComponentScript = preload("res://scripts/components/HealthComponent.gd")
 const LaserBeamScript = preload("res://scripts/components/LaserBeam.gd")
 const DroneLaserResolverScript = preload("res://scripts/components/DroneLaserResolver.gd")
-const DroneLockReticleScript = preload("res://scripts/ui/DroneLockReticle.gd")
+const ProjectileAim = preload("res://scripts/components/ProjectileAim.gd")
 const SpikeTrapScript = preload("res://scripts/components/SpikeTrap.gd")
 const ArcPulseVisualScript = preload("res://scripts/components/ArcPulseVisual.gd")
 const FlameTrailScript = preload("res://scripts/components/FlameTrail.gd")
 const DamageTypes = preload("res://scripts/components/DamageTypes.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const Palette = preload("res://scripts/effects/FriendlyEffectPalette.gd")
 const TerrainSweep = preload("res://scripts/world/TerrainSweep.gd")
 const StealthRecoveryMotion = preload("res://scripts/world/StealthRecoveryMotion.gd")
@@ -100,7 +102,12 @@ var laser_audio_active: bool = false
 var arc_timer: float = 0.0
 var dash_timer: float = 0.0
 var dash_cooldown_remaining: float = 0.0
+var _dash_cycle_seconds := 0.0
 var gun_angle: float = 0.0
+var weapon_aim_point := Vector2.INF
+var primary_target_provider: Callable
+var primary_target: CharacterBody2D
+var _next_spread_side := 1.0
 var health: Node
 var player_collision: CollisionShape2D
 var shield: float = 0.0
@@ -108,7 +115,6 @@ var max_shield: float = 20.0
 var projectile_parent: Node
 var drone_visuals: Array[Node2D] = []
 var drone_lasers: Array[Node2D] = []
-var drone_reticles: Array[Node2D] = []
 var drone_targets: Array[Node2D] = []
 var drone_aim_directions: Array[Vector2] = []
 var drone_laser_resolver: RefCounted = DroneLaserResolverScript.new()
@@ -129,6 +135,7 @@ var enemy_provider: Callable
 var _fire_rate_modifiers: Dictionary = {}
 var _damage_modifiers: Dictionary = {}
 var _damage_immunity_sources: Dictionary = {}
+var _last_hit: Dictionary = {}
 var build_family_levels: Dictionary = {
 	"ballistics": 1,
 	"mobility": 1,
@@ -182,7 +189,6 @@ func _physics_process(delta: float) -> void:
 		dash_active = false
 		return
 	_update_stealth(delta)
-	gun_angle = (get_global_mouse_position() - global_position).angle()
 	dash_cooldown_remaining = maxf(0.0, dash_cooldown_remaining - delta)
 	var input_vector := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var wants_dash := Input.is_action_just_pressed("dash_melee")
@@ -196,7 +202,7 @@ func _physics_process(delta: float) -> void:
 		_update_dash(delta)
 	else:
 		_update_movement(input_vector)
-	_update_fire(delta, Input.is_action_pressed("fire"))
+	_update_primary_attack(delta)
 	_update_passives(delta)
 	_update_visual_animation(delta)
 	queue_redraw()
@@ -225,8 +231,15 @@ func _update_movement(input_vector: Vector2) -> void:
 			push_warning("Body recovery started embedded in terrain; refusing unsafe motion")
 		stealth_terrain_embedded = stealth_recovery_trace.embedded
 		return
+	var start := global_position
 	move_and_slide()
 	_clamp_to_world_bounds()
+	# Simultaneous body recovery can leave a small inward step at a wall corner.
+	var travel := global_position - start
+	if get_slide_collision_count() > 0 and travel != Vector2.ZERO:
+		var safe_travel := TerrainSweep.limit_slide_end(player_collision, travel)
+		if safe_travel != travel:
+			global_position = start + safe_travel
 
 func _move_along_terrain(remainder: Vector2) -> void:
 	for _slide in range(max_slides):
@@ -274,6 +287,8 @@ func begin_spawn_input_guard() -> void:
 	stealth_recovery_trace = {}
 
 func begin_entrance() -> void:
+	primary_target = null
+	weapon_aim_point = Vector2.INF
 	entrance_active = true
 	entrance_elapsed = 0.0
 	entrance_fall_height = maxf(ENTRANCE_MIN_FALL_HEIGHT, get_viewport_rect().size.y * 0.52)
@@ -362,12 +377,12 @@ func _draw() -> void:
 		_draw_landing_smoke((entrance_elapsed - ENTRANCE_FALL_SECONDS) / ENTRANCE_SMOKE_SECONDS)
 	if arc_pulse_level > 0:
 		draw_arc(Vector2.ZERO, 78.0 + arc_pulse_level * 16.0, 0.0, TAU, 48, Color(Palette.TEAL, 0.18), 2.0)
-	if entrance_active:
+	if entrance_active or health == null or health.current_health <= 0.0:
 		return
 	var dash_ratio := get_dash_charge_ratio()
 	var bar_position := Vector2(-DASH_BAR_WIDTH * 0.5, BODY_RADIUS + 9.0)
 	draw_rect(Rect2(bar_position, Vector2(DASH_BAR_WIDTH, 5.0)), Palette.OUTLINE)
-	draw_rect(Rect2(bar_position, Vector2(DASH_BAR_WIDTH * dash_ratio, 5.0)), Palette.CREAM if dash_ratio >= 0.999 else Palette.TEAL)
+	draw_rect(Rect2(bar_position, Vector2(DASH_BAR_WIDTH * dash_ratio, 5.0)), Palette.CREAM if dash_cooldown_remaining <= 0.0 else Palette.TEAL)
 	draw_rect(Rect2(bar_position - Vector2.ONE, Vector2(DASH_BAR_WIDTH + 2.0, 7.0)), Color(Palette.OUTLINE, 0.72), false, 1.0)
 
 func _draw_landing_smoke(progress: float) -> void:
@@ -427,19 +442,29 @@ func _load_png_texture(path: String) -> Texture2D:
 	push_error("Player art texture could not be loaded: " + path)
 	return ImageTexture.new()
 
-func take_damage(amount: float, _source: StringName = DamageTypes.GENERIC) -> bool:
-	if health == null or amount <= 0.0 or is_damage_immune() or not health.can_accept_damage():
+func get_last_hit() -> Dictionary:
+	return _last_hit.duplicate()
+
+func get_last_hit_summary() -> String:
+	return DamageRecap.describe(_last_hit)
+
+func take_damage(amount: float, source: StringName = DamageTypes.GENERIC) -> bool:
+	if health == null or not is_finite(amount) or amount <= 0.0 or is_damage_immune() or not health.can_accept_damage():
 		return false
-	var remaining := amount
+	var absorbed := minf(shield, amount) if shield > 0.0 else 0.0
+	var remaining := amount - absorbed
+	# Both shield_changed and HealthComponent.died notify synchronously. Apply
+	# the same zero floor as HealthComponent before publishing either signal.
+	_last_hit = {"source": source, "absorbed": absorbed, "health_loss": minf(remaining, health.current_health)}
 	if shield > 0.0:
-		var absorbed := minf(shield, remaining)
 		shield -= absorbed
-		remaining -= absorbed
 		shield_changed.emit(shield, max_shield)
 	if remaining > 0.0:
 		health.damage(remaining, true)
 	health.begin_invulnerability(0.35)
 	visual_hit_timer = 0.6
+	native_motion.impact(remaining <= 0.0)
+	impact_received.emit(remaining <= 0.0)
 	return true
 
 func add_shield(amount: float) -> void:
@@ -493,7 +518,11 @@ func increase_max_shield(amount: float, refill: bool = true) -> void:
 	shield_changed.emit(shield, max_shield)
 
 func get_dash_charge_ratio() -> float:
-	return clampf(1.0 - dash_cooldown_remaining / maxf(0.001, get_effective_dash_cooldown()), 0.0, 1.0)
+	# New upgrades and overdrive change the *next* dash, never the duration
+	# already committed by _start_dash. The meter must use the same clock.
+	if dash_cooldown_remaining <= 0.0:
+		return 1.0
+	return clampf(1.0 - dash_cooldown_remaining / maxf(0.001, _dash_cycle_seconds), 0.0, 1.0)
 
 func get_effective_fire_rate() -> float:
 	var effective_rate := fire_rate
@@ -614,6 +643,8 @@ func set_overdrive_active(active: bool) -> void:
 	set_damage_immunity(OVERDRIVE_MODIFIER, active)
 
 func clear_runtime_modifiers() -> void:
+	primary_target = null
+	weapon_aim_point = Vector2.INF
 	overdrive_active = false
 	_fire_rate_modifiers.clear()
 	_damage_modifiers.clear()
@@ -641,42 +672,74 @@ func _notification(what: int) -> void:
 func _exit_tree() -> void:
 	clear_runtime_modifiers()
 
-func _fire() -> void:
+func _update_primary_attack(delta: float) -> void:
+	fire_timer -= delta
+	# Detached preview actors without a projectile owner must not emit orphan nodes.
+	primary_target = _nearest_enemy(global_position) if fired.has_connections() else null
+	if primary_target == null:
+		if not velocity.is_zero_approx():
+			gun_angle = velocity.angle()
+		weapon_aim_point = Vector2.INF
+	else:
+		weapon_aim_point = _intercept_point(global_position, primary_target)
+		if not weapon_aim_point.is_equal_approx(global_position):
+			gun_angle = (weapon_aim_point - global_position).angle()
+	# No stored bursts on reacquisition. Let the full assassin escape elapse.
+	if primary_target == null or not _can_fire_primary() or is_stealthed():
+		fire_timer = maxf(fire_timer, 0.0)
+		return
+	var interval := 1.0 / maxf(get_effective_fire_rate(), 0.001)
+	for volley in 4:
+		if fire_timer > 0 or not is_instance_valid(primary_target) or primary_target.is_queued_for_deletion():
+			break
+		_fire(weapon_aim_point, primary_target)
+		fire_timer += interval
+
+func _intercept_point(origin: Vector2, target: CharacterBody2D) -> Vector2:
+	var grenade := active_build_evolutions.has("orbital_storm")
+	var inherited := velocity * (GRENADE_VELOCITY_INHERITANCE if grenade else 1.0)
+	var speed := projectile_speed * (GRENADE_SPEED_MULTIPLIER if grenade else 1.0)
+	var relative_velocity := target.velocity - inherited
+	var result := ProjectileAim.intercept(target.global_position - origin, relative_velocity, speed)
+	return target.global_position + relative_velocity * float(result.time)
+
+func _fire(aim_point: Vector2 = Vector2.INF, target: CharacterBody2D = null) -> void:
 	if not _can_fire_primary():
 		return
-	var aim_point := get_global_mouse_position()
+	if not aim_point.is_finite():
+		aim_point = global_position + Vector2.RIGHT.rotated(gun_angle) * 500.0
 	var direction := (aim_point - global_position).normalized()
 	if direction == Vector2.ZERO:
-		direction = Vector2.RIGHT
-		aim_point = global_position + direction * 500
+		direction = Vector2.RIGHT.rotated(gun_angle)
 	_break_stealth()
+	visual_fire_timer = 0.5
+	# Sample the animated wrist once per volley. Recompute from the actual muzzle
+	# so both ordinary and grenade shots retain their exact velocity inheritance.
+	var muzzle: Vector2 = native_motion.prepare_shot(direction, aim_point)
+	if target != null:
+		aim_point = _intercept_point(muzzle, target)
+		weapon_aim_point = aim_point
+	if not aim_point.is_equal_approx(muzzle):
+		direction = (aim_point - muzzle).normalized()
 	var spread_step := deg_to_rad(7.5)
 	var active_weapon_lines := get_active_weapon_line_count()
 	var start_offset := -spread_step * float(active_weapon_lines - 1) * 0.5
+	# At range a small foe can fit between both middle lanes. Center one lane
+	# on the intercept and alternate the extra flank, keeping the 7.5° spacing.
+	if target != null and active_weapon_lines % 2 == 0:
+		var half_gap := muzzle.distance_to(aim_point) * sin(spread_step * 0.5)
+		if half_gap > target.body_radius:
+			start_offset += _next_spread_side * spread_step * 0.5
+			_next_spread_side = -_next_spread_side
 	for line in range(active_weapon_lines):
-		_spawn_bullet(direction, 1.0, aim_point, start_offset + spread_step * line)
+		_launch_projectile(muzzle, direction.rotated(start_offset + spread_step * line), 1.0)
 
-func _update_fire(delta: float, wants_fire: bool) -> int:
-	var fired_count := 0
-	var interval := 1.0 / maxf(get_effective_fire_rate(), 0.001)
-	fire_timer -= delta
-	if not wants_fire or not _can_fire_primary():
-		fire_timer = maxf(fire_timer, -interval)
-		return fired_count
-	while fire_timer <= 0.0 and fired_count < 4:
-		_fire()
-		fire_timer += interval
-		fired_count += 1
-	return fired_count
-
-func _spawn_bullet(direction: Vector2, damage_scale: float = 1.0, aim_point: Vector2 = Vector2.INF, spread_angle: float = 0.0) -> void:
+func _spawn_bullet(direction: Vector2, damage_scale: float = 1.0) -> void:
+	# Explicit-direction shots used by controlled component probes.
 	visual_fire_timer = 0.5
-	var muzzle: Vector2 = native_motion.prepare_shot(direction, aim_point)
-	# Explicit-direction callers retain their original velocity contract. Real input
-	# volleys share one attached muzzle and fan around muzzle-to-cursor, not root-to-cursor.
-	if aim_point.is_finite() and not aim_point.is_equal_approx(muzzle):
-		direction = (aim_point - muzzle).normalized()
-	direction = direction.rotated(spread_angle)
+	_launch_projectile(native_motion.prepare_shot(direction), direction, damage_scale)
+
+func _launch_projectile(muzzle: Vector2, direction: Vector2, damage_scale: float) -> void:
 	if active_build_evolutions.has("orbital_storm"):
 		var grenade := GrenadeProjectileScript.new()
 		grenade.global_position = muzzle
@@ -715,7 +778,8 @@ func _start_dash(direction: Vector2) -> void:
 	dash_active = true
 	dash_terrain_blocked = false
 	dash_timer = dash_duration
-	dash_cooldown_remaining = get_effective_dash_cooldown()
+	_dash_cycle_seconds = get_effective_dash_cooldown()
+	dash_cooldown_remaining = _dash_cycle_seconds
 	dash_hit_bodies.clear()
 	_apply_dash_melee_sweep(global_position, global_position)
 	if active_build_evolutions.has("rift_overdrive"):
@@ -879,12 +943,10 @@ func _update_drone_lasers(delta: float) -> void:
 		drone_targets.append(target)
 		if target == null:
 			_update_drone_burn_tracks(index, [], delta)
-			_set_drone_reticle(index, null)
 			if index < drone_lasers.size():
 				drone_lasers[index].visible = false
 			continue
 		assigned.append(target)
-		_set_drone_reticle(index, target)
 		any_laser_active = true
 		var desired_direction := (target.global_position - origin).normalized()
 		if desired_direction == Vector2.ZERO:
@@ -1083,36 +1145,14 @@ func _sync_drone_lasers() -> void:
 	while drone_lasers.size() > drone_count:
 		var beam: Node2D = drone_lasers.pop_back()
 		beam.queue_free()
-	while drone_reticles.size() < drone_count:
-		var reticle := DroneLockReticleScript.new()
-		reticle.visible = false
-		projectile_parent.add_child(reticle)
-		drone_reticles.append(reticle)
-	while drone_reticles.size() > drone_count:
-		var reticle: Node2D = drone_reticles.pop_back()
-		reticle.queue_free()
 	drone_laser_resolver.sync_track_count(drone_count)
-
-func _set_drone_reticle(index: int, target: Node2D) -> void:
-	if index >= drone_reticles.size():
-		return
-	var reticle := drone_reticles[index]
-	if not is_instance_valid(target):
-		reticle.visible = false
-		return
-	reticle.global_position = target.global_position
-	reticle.visible = true
 
 func _clear_drone_lasers() -> void:
 	_set_laser_audio_active(false)
 	for beam in drone_lasers:
 		if is_instance_valid(beam):
 			beam.queue_free()
-	for reticle in drone_reticles:
-		if is_instance_valid(reticle):
-			reticle.queue_free()
 	drone_lasers.clear()
-	drone_reticles.clear()
 	drone_targets.clear()
 	drone_laser_resolver.sync_track_count(0)
 
@@ -1132,15 +1172,30 @@ func _update_drone_positions() -> void:
 		var angle := spin + float(index) * TAU / float(drone_visuals.size())
 		drone_visuals[index].position = Vector2.RIGHT.rotated(angle) * orbit
 
-func _nearest_enemy(from_position: Vector2) -> Node2D:
-	var best: Node2D = null
+func _nearest_enemy(from_position: Vector2) -> CharacterBody2D:
+	var candidates: Array
+	if primary_target_provider.is_null():
+		candidates = _get_enemies()
+	elif primary_target_provider.is_valid():
+		candidates = primary_target_provider.call()
+	else:
+		return null
+	var best: CharacterBody2D
 	var best_distance := INF
-	for enemy in _get_enemies():
-		var node := enemy as Node2D
-		var distance := from_position.distance_squared_to(node.global_position)
-		if distance < best_distance:
+	for enemy in candidates:
+		if not is_instance_valid(enemy) or not (enemy is Enemy or enemy is OverseerBoss):
+			continue
+		if enemy.is_queued_for_deletion() or not enemy.is_inside_tree() or enemy.get_viewport() != get_viewport():
+			continue
+		if enemy.death_resolved or enemy.health == null or not enemy.health.can_accept_damage():
+			continue
+		if enemy is OverseerBoss and not enemy.entrance_resolved:
+			continue
+		var distance := from_position.distance_squared_to(enemy.global_position)
+		# Preserve the previous target on an exact tie, even if the list reorders.
+		if distance < best_distance or (distance == best_distance and enemy == primary_target):
 			best_distance = distance
-			best = node
+			best = enemy
 	return best
 
 func _nearest_unassigned_enemy(

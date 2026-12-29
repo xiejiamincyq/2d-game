@@ -57,7 +57,10 @@ func _collect(chapter: Node) -> void:
 	await process_frame
 
 func _battle(chapter: Node) -> void:
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state == chapter.director.State.COMBAT and not paused, "actual UI combat start")
 	chapter.director.set_process(false)
 	chapter.player.set_physics_process(false)
@@ -93,7 +96,6 @@ func _clear(chapter: Node) -> void:
 	await _battle(chapter)
 	chapter.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(chapter), "actual finale reward before Boss")
-	chapter.ui.proceed_button.pressed.emit()
 	var boss = chapter.director.get_active_boss()
 	check(boss != null, "actual regional Boss spawned")
 	for frame in 360:
@@ -130,6 +132,8 @@ func _case(number: int) -> void:
 	check(card.kind != "evolution" and chapter.growth.upgrade_counts.get(selected, 0) > 0, "choice is genuinely earned ordinary ability")
 	chapter.ui.carry_selector.select(1)
 	chapter.ui.carry_selector.item_selected.emit(1)
+	check(chapter.ui.confirm_button.is_visible_in_tree() and chapter.session.has_pending_clear(), "preview bypassed pending reward")
+	chapter.ui.confirm_button.pressed.emit()
 	var balance: int = chapter.growth.coins
 	check(balance > 0 and chapter.clear_saved, "actual choice finalizes nonzero balance")
 	var fresh := Session.new(owned_path)

@@ -71,9 +71,9 @@ func _run() -> void:
 		check(aiming_actor.get_global_mouse_position().is_equal_approx(point), "viewport cursor fixture failed")
 		aiming_actor.gun_angle = deg_to_rad(degrees)
 		aiming_actor._update_visual_animation(0)
-		aiming_actor._fire()
+		aiming_actor._fire(point)
 		var projectile = aiming_shots[-1]
-		check(absf((point - projectile.position).cross(projectile.velocity.normalized())) < 0.01, "stationary native muzzle ray misses actual cursor")
+		check(absf((point - projectile.position).cross(projectile.velocity.normalized())) < 0.01, "stationary native muzzle ray misses explicit aim point")
 		projectile.free()
 	for distance in [20.0, 200.0, 900.0]:
 		for degrees in range(0, 360, 5):
@@ -84,7 +84,7 @@ func _run() -> void:
 			aiming_actor.gun_angle = (point - aiming_actor.position).angle()
 			aiming_actor._update_visual_animation(0.02)
 			var facing: String = aiming_actor.native_visual.facing
-			aiming_actor._fire()
+			aiming_actor._fire(point)
 			var projectile = aiming_shots[-1]
 			var weapon: Bone2D = aiming_actor.native_visual.get_node(facing + "/Skeleton2D/Torso/ArmR/ForearmR/HandR/Weapon")
 			check(absf((point - projectile.position).cross(projectile.velocity.normalized())) < 0.01 and (point - projectile.position).dot(projectile.velocity) > 0, "five-degree near/far muzzle ray misses cursor")
@@ -96,7 +96,7 @@ func _run() -> void:
 	aiming_viewport.push_input(volley_cursor, true)
 	aiming_actor.weapon_lines = 3
 	var first_index := aiming_shots.size()
-	aiming_actor._fire()
+	aiming_actor._fire(volley_cursor.position)
 	check(aiming_shots.size() - first_index == 3, "native volley line count changed")
 	var muzzle: Vector2 = aiming_shots[first_index].position
 	for line in 3:
@@ -109,10 +109,10 @@ func _run() -> void:
 	aiming_actor.weapon_lines = 1
 	aiming_actor.velocity = Vector2(100, 50)
 	aiming_actor.activate_build_evolution("orbital_storm")
-	aiming_actor._fire()
+	aiming_actor._fire(volley_cursor.position)
 	var grenade = aiming_shots[-1]
 	var expected_grenade: Vector2 = aiming_actor.velocity * 0.30 + (volley_cursor.position - grenade.position).normalized() * 620 * 0.48
-	check(grenade.velocity.is_equal_approx(expected_grenade), "real cursor grenade lost inherited / base-speed formula")
+	check(grenade.velocity.is_equal_approx(expected_grenade), "explicit aim grenade lost inherited / base-speed formula")
 	grenade.free()
 	aiming_viewport.free()
 	actor.dash_active = true

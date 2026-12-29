@@ -10,6 +10,8 @@ static func install(map: Node2D, area: Rect2, chapter: int) -> void:
 		backdrop = load("res://scripts/world/ChapterMapBackdrop.gd").new()
 		backdrop.name = "MapBackdrop"
 		map.add_child(backdrop)
+		map.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		map.add_child(preload("res://scripts/world/B1WorldPixels.gd").new())
 	backdrop.configure(area,chapter)
 
 func configure(area: Rect2, chapter: int) -> void:

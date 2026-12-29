@@ -1,6 +1,8 @@
 extends Area2D
 class_name HeartPickup
 
+const Pixels = preload("res://scripts/effects/CombatPixels.gd")
+
 signal collected(value: float)
 
 @export var value: float = 20.0
@@ -33,11 +35,4 @@ func _try_collect() -> bool:
 	return true
 
 func _draw() -> void:
-	var glow := Color("f559bf")
-	draw_circle(Vector2(-4.0, -2.0), 5.5, Color(glow, 0.88))
-	draw_circle(Vector2(4.0, -2.0), 5.5, Color(glow, 0.88))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-9.0, 0.0), Vector2(0.0, 11.0), Vector2(9.0, 0.0), Vector2.ZERO,
-	]), glow)
-	draw_line(Vector2(-3.0, 0.0), Vector2(3.0, 0.0), Color.WHITE, 1.5)
-	draw_line(Vector2.ZERO, Vector2(0.0, 6.0), Color.WHITE, 1.5)
+	Pixels.stamp(self, Pixels.Icon.HEART)

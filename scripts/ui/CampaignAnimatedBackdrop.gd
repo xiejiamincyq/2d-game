@@ -15,7 +15,10 @@ func _process(delta: float) -> void:
 		return
 	# All three visual periods divide120; wrap continuously and bound long frames.
 	_motion_seconds = fposmod(_motion_seconds + minf(delta, 0.1), 120.0)
-	queue_redraw()
+	var frame := floori(_motion_seconds * 8)
+	if frame != _tick:
+		_tick = frame
+		queue_redraw()
 
 func _lamp_color() -> Color:
 	var breath := (0.5 - 0.5 * cos(TAU * _motion_seconds / 6.0)) * 0.16

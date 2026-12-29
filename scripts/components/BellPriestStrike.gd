@@ -1,5 +1,6 @@
 extends RefCounted
 ## Fixed local capsule; the priest director alone chooses its active interval.
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
 const Terrain = preload("res://scripts/world/TerrainSweep.gd")
 const LENGTH := 140.0
 const RADIUS := 12.0
@@ -57,16 +58,5 @@ func resolve_hit(from: Vector2,to: Vector2) -> void:
 		target.take_damage(DAMAGE,&"bell_priest_strike")
 func cancel() -> void:
 	armed = false; attempted = false; actor = null; target = null
-func draw_visual(canvas: Node2D,active: bool) -> void:
-	if not armed: return
-	var first := canvas.to_local(origin); var last := canvas.to_local(tip)
-	var angle := (last-first).angle(); var side := (last-first).normalized().orthogonal()*RADIUS
-	var ink := Color("292435"); var tint := Color("ed8877") if active else Color("f27a4b")
-	if active:
-		canvas.draw_line(first,last,ink,RADIUS*2+2); canvas.draw_circle(first,RADIUS+1,ink); canvas.draw_circle(last,RADIUS+1,ink)
-		canvas.draw_line(first,last,tint,RADIUS*2); canvas.draw_circle(first,RADIUS,tint); canvas.draw_circle(last,RADIUS,tint)
-	for sign in [-1,1]:
-		canvas.draw_line(first+side*sign,last+side*sign,ink,3,true)
-		canvas.draw_line(first+side*sign,last+side*sign,tint,1.5,true)
-	canvas.draw_arc(first,RADIUS,angle+PI/2,angle+3*PI/2,12,tint,1.5,true)
-	canvas.draw_arc(last,RADIUS,angle-PI/2,angle+PI/2,12,tint,1.5,true)
+func draw_visual(canvas: Node2D,active: bool,charge: float = 1.0) -> void:
+	if armed: Guide.lane(canvas,canvas.to_local(origin),canvas.to_local(tip),RADIUS,charge,active)

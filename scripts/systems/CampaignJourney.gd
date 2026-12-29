@@ -47,6 +47,10 @@ func get_pending_choices() -> Array[Dictionary]:
 		if String(card.id) in ids:
 			var choice := card.duplicate(true)
 			choice.label = String(card.label) + " · 继承一级"
+			for required in _catalog:
+				if required.id == card.get("requires", ""):
+					choice.prerequisite_label = required.label
+					break
 			choices.append(choice)
 	return choices
 

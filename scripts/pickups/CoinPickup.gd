@@ -1,6 +1,8 @@
 extends Area2D
 class_name CoinPickup
 
+const Pixels = preload("res://scripts/effects/CombatPixels.gd")
+
 signal collected(value: int)
 
 @export var value: int = 1
@@ -32,9 +34,7 @@ func _physics_process(delta: float) -> void:
 		_try_collect()
 
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, 7.0, Color(1.0, 0.72, 0.08))
-	draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 18, Color(1.0, 0.95, 0.45), 2.0)
-	draw_line(Vector2(0.0, -4.0), Vector2(0.0, 4.0), Color(0.48, 0.22, 0.02), 2.0)
+	Pixels.stamp(self, Pixels.Icon.COIN)
 
 func _on_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):

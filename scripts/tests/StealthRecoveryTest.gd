@@ -28,6 +28,8 @@ func _run_suite() -> void:
 		return
 	if not await _test_long_hold_and_escape() or not await _test_release_events():
 		return
+	if not await _test_automatic_pressure_release():
+		return
 	if not await _test_wall_pressure_release():
 		return
 	if not await _test_closed_exit() or not await _test_second_entity():
@@ -150,8 +152,14 @@ func _safe_recovery(result: Dictionary, extra_rects: Array = [], minimum_y := -I
 func _test_long_hold_and_escape() -> bool:
 	for direction: Vector2 in [Vector2.ZERO, Vector2.RIGHT]:
 		var fixture := await _recovery_fixture()
+		# Overlapping shots can still hit via body_entered even with flight stopped.
+		# Keep this pressure body alive and damageable for the full five seconds.
+		fixture.enemy.health.increase_max(1000.0)
+		var before: float = fixture.enemy.health.current_health
 		var result := await _run_recovery(fixture, direction, 5.0, "five_second_hold_%s" % direction)
 		if not _safe_recovery(result):
+			return false
+		if not _assert_true(is_instance_valid(fixture.enemy) and fixture.enemy.health.current_health > 0.0 and fixture.enemy.health.current_health < before and not fixture.shots.is_empty(), "wall pressure requires a live enemy taking automatic fire"):
 			return false
 		if not _assert_true(fixture.player.global_position.distance_to(RECOVERY_START) <= 0.1 and fixture.player.stealth_recovery_pending, "closed wall pressure drifted or cleared a still-overlapping recovery window"):
 			return false
@@ -165,6 +173,24 @@ func _test_long_hold_and_escape() -> bool:
 		if not _assert_true(last.position.distance_to(last.enemy_position) > PlayerScript.BODY_RADIUS + fixture.enemy.body_radius + 0.1 and not last.pending and (last.position - RECOVERY_START).dot(direction) > 40.0, "two-second escape did not separate real bodies and leave the guard"):
 			return false
 		await _dispose(fixture)
+	return true
+
+func _test_automatic_pressure_release() -> bool:
+	# With normal health the same enemy should die, releasing the recovery guard.
+	var fixture := await _recovery_fixture()
+	var held := await _run_recovery(fixture, Vector2.ZERO, 4.0, "automatic_pressure_release")
+	if not _safe_recovery(held):
+		return false
+	if not _assert_true(not is_instance_valid(fixture.enemy) and not fixture.shots.is_empty() and not fixture.player.stealth_recovery_pending, "automatic kill did not release the recovery guard"):
+		return false
+	var count: int = fixture.shots.size()
+	var start: Vector2 = fixture.player.global_position
+	var escape := await _run_recovery(fixture, Vector2.LEFT, 0.2, "walk_after_automatic_release")
+	if not _safe_recovery(escape):
+		return false
+	if not _assert_true(fixture.shots.size() == count and start.x - fixture.player.global_position.x > 40.0, "player kept firing or could not walk away after automatic clearance"):
+		return false
+	await _dispose(fixture)
 	return true
 
 func _test_release_events() -> bool:

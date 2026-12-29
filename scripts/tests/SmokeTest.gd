@@ -15,7 +15,7 @@ func run() -> void:
 	var tent: Node=MainScene.instantiate(); tent.audio_enabled=false; tent.campaign_store_path=path
 	root.add_child(tent); current_scene=tent
 	check(tent.get_script()==Main and tent.ui.start_screen.visible and tent.get_node_or_null("World")==null,"product boots to tent, not retired arena")
-	check(not tent.has_method("_start_run") and not tent.ui.aim_reticle.visible,"legacy entry or active reticle remains")
+	check(not tent.has_method("_start_run") and not tent.ui.has_method("set_aim_reticle_visible") and tent.ui.find_children("*", "AimReticle", true, false).is_empty(),"legacy entry or active reticle remains")
 	tent.ui.start_button.pressed.emit()
 	await process_frame; await process_frame
 	var chapter: Node=current_scene
@@ -57,9 +57,13 @@ func run() -> void:
 			break
 	check(not claim.is_empty() and claim.reward_claimed and chapter.growth.coins==balance,"free choice did not grant reward or charged coins")
 	chapter.ui.settlement_screen.close_button.pressed.emit()
-	check(paused and chapter.director.state==chapter.director.State.INTRO and chapter.director.encounter_index==1,"reward completion did not prepare next encounter")
+	check(not paused and chapter.director.state==chapter.director.State.COMBAT and chapter.director.encounter_index==1 and chapter.player.spawn_input_guard_active,"confirmed second encounter did not start with a fresh input guard")
+	chapter.ui.pause_button.pressed.emit()
+	check(paused and chapter.ui.resume_button.has_focus(), "second encounter pause lost safe focus")
 	check(not chapter.director.has_method("prepare_next_wave"),"product still exposes old wave progression")
 	chapter.ui.return_button.pressed.emit()
+	check(not chapter.leaving and chapter.ui.confirm_button.is_visible_in_tree(), "return would lose in-progress exploration without consent")
+	chapter.ui.confirm_button.pressed.emit()
 	await process_frame; await process_frame
 	var returned: Node=current_scene
 	check(returned!=chapter and returned.get_script()==Main and returned.ui.start_screen.visible,"Back did not reach product tent")

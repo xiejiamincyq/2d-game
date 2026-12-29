@@ -28,3 +28,4 @@ func _draw() -> void:
 	draw_arc(Vector2.ZERO,96,0,TAU,48,Color("3b4555"),3)
 	for at in [Vector2(-118,0),Vector2(118,0),Vector2(0,-118),Vector2(0,118)]:
 		draw_line(at*0.88,at*1.08,Color("566174"),3)
+	preload("res://scripts/world/B1Deck.gd").draw_deck(self, world_bounds, 6)

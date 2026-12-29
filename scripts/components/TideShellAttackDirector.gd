@@ -3,6 +3,8 @@ extends Node2D
 signal phase_changed(phase: int)
 signal reinforcements_requested(count: int)
 signal combat_cue(cue: StringName)
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
 const ENTRANCE_SECONDS := 1.4
@@ -42,7 +44,7 @@ var pause_cancelled := false
 
 func configure(actor: CharacterBody2D,target: Node2D,shots: Node) -> void:
 	boss = actor; target_player = target; projectile_parent = shots
-	show_behind_parent = true
+	z_as_relative = false; z_index = -1; show_behind_parent = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_physics_process(false)
 	if is_instance_valid(target):
@@ -166,7 +168,7 @@ func _point_visible(point: Vector2) -> bool:
 func _deliver_damage(amount: float) -> void:
 	if hit_delivered or not _target_alive() or not target_player.has_method("take_damage"): return
 	hit_delivered = true
-	target_player.take_damage(amount,&"salt_tide")
+	DamageRecap.deliver(target_player, amount, StringName("tide_" + String(action)))
 func ring_radius(seconds: float) -> float: return lerpf(RING_START,RING_END,clampf(seconds/DURATIONS[&"ripple"][1],0,1))
 func _sweep_claws(before: float,after: float) -> void:
 	var serial := action_serial
@@ -262,7 +264,7 @@ func _draw() -> void:
 	if target_hidden or action_stage not in [Stage.WARNING,Stage.ACTIVE]: return
 	var ink := Color("172026"); var coral := Color("f27a4b")
 	if action_stage==Stage.WARNING and action==&"salt":
-		for index in range(0,warning_paths.size(),2): Escape.draw_path(self,warning_paths[index],warning_paths[index+1],6)
+		for index in range(0,warning_paths.size(),2): Guide.travel_lane(self,boss.world_bounds,warning_paths[index],warning_paths[index+1],6,action_elapsed/DURATIONS[action][0])
 	elif action_stage==Stage.WARNING and action==&"pincer":
 		# One outer sweep silhouette per claw, not dozens of overlapping circles.
 		for claw in 2:
@@ -272,19 +274,19 @@ func _draw() -> void:
 					for side in 12: outline.append(to_local(point)+Vector2.from_angle(TAU*side/12)*CLAW_RADIUS)
 			if outline.size()<3: continue
 			var hull := Geometry2D.convex_hull(outline)
-			draw_colored_polygon(hull,Color(coral,0.08)); draw_polyline(hull,ink,4,true); draw_polyline(hull,coral,2,true)
+			Guide.pincer(self,hull,to_local(warning_paths[claw*2]),to_local(warning_paths[warning_paths.size()-3+claw*2]),action_elapsed/DURATIONS[action][0])
 	if action==&"ripple":
 		var radius := RING_START if action_stage==Stage.WARNING else ring_radius(action_elapsed)
-		if action_stage==Stage.WARNING:
-			draw_arc(to_local(locked_origin),RING_END,0,TAU,96,Color(coral,0.55),2,true)
-			draw_arc(to_local(locked_origin),RING_START,0,TAU,64,coral,3,true)
-			draw_arc(to_local(locked_origin),RING_START+RING_HALF_WIDTH,0,TAU,64,ink,2,true)
 		for index in 64:
 			var a := locked_origin+Vector2.RIGHT.rotated(TAU*index/64)*radius
 			var b := locked_origin+Vector2.RIGHT.rotated(TAU*(index+1)/64)*radius
 			if _point_visible(a) and _point_visible(b):
-				draw_line(to_local(a),to_local(b),ink,RING_HALF_WIDTH*2+2,true)
-				draw_line(to_local(a),to_local(b),coral,2,true)
+				draw_line(to_local(a),to_local(b),Guide.INK,RING_HALF_WIDTH*2+2)
+				draw_line(to_local(a),to_local(b),Guide.CORAL if action_stage==Stage.WARNING else Guide.HOT,RING_HALF_WIDTH*2-2)
+				if action_stage==Stage.ACTIVE or (index+16)%64<64*action_elapsed/DURATIONS[action][0]:
+					draw_line(to_local(a),to_local(b),Guide.FLASH,3)
+		if action_stage==Stage.WARNING:
+			Guide.wave(self,to_local(locked_origin),RING_START,RING_END,action_elapsed/DURATIONS[action][0])
 	elif action==&"pincer" and action_stage==Stage.ACTIVE:
 		for point in boss.get_claw_origins():
 			if _point_visible(point):

@@ -17,7 +17,10 @@ func _initialize() -> void: call_deferred("run")
 func complete_controlled_encounter(chapter: Node) -> void:
 	# Accelerated lethal fixture, not ordinary play: traverse the real director
 	# and reward UI, rather than editing settlement flags to unlock the Boss.
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state==chapter.director.State.COMBAT and not paused,"controlled encounter failed to start")
 	for _step in 120:
 		chapter.director._process(0.25)
@@ -64,7 +67,6 @@ func run() -> void:
 	chapter.ui.supply_button.pressed.emit()
 	check(chapter.director.state==chapter.director.State.REWARD and chapter.growth.get_settlement_state().get("stage_kind")=="boss_prep" and chapter.director.get_active_boss()==null,"framing fixture skipped actual finale reward gate")
 	check(Support.claim_chapter_finale(chapter),"actual finale UI must be claimed/closed before Boss start")
-	chapter.ui.proceed_button.pressed.emit()
 	var boss = chapter.director.get_active_boss()
 	check(boss!=null,"actual priest not started after entrance")
 	if boss==null:

@@ -12,10 +12,10 @@ func _ready() -> void:
 
 func _draw() -> void:
 	draw_set_transform(size * 0.5, 0, Vector2.ONE * minf(size.x, size.y) / 48.0)
-	var ink := Color("142520")
+	var ink := Color("180829")
 	var accent: Color = [Color("607752"), Color("ad653a"), Color("648a8b"), Color("948760"), Color("727189"), Color("8c6f7d")][chapter - 1]
-	draw_circle(Vector2.ZERO, 21, Color("e2dac2"))
-	draw_arc(Vector2.ZERO, 21, 0, TAU, 32, ink, 2, true)
+	draw_rect(Rect2(-20,-20,40,40), Color("ffedbd"))
+	draw_rect(Rect2(-20,-20,40,40), ink, 3)
 	match chapter:
 		1:
 			draw_line(Vector2(0, 13), Vector2(0, -10), ink, 3)

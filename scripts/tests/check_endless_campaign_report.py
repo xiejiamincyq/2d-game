@@ -108,6 +108,11 @@ def validate(report, stage, actual_exit, log, saved, saved_sha, bank):
     require(len(matches) == 1 and number(report.get("assertions"), 1) and int(matches[0]) == report["assertions"], "unique positive terminal PASS")
     require(report.get("valid") is True and number(report.get("chapter"), 1) and report["chapter"] == chapter, "valid actual chapter")
     require(number(report.get("moves"), 501) and number(report.get("shots"), 51), "ordinary movement/fire")
+    attack = report.get("auto_attack")
+    require(isinstance(attack, dict) and number(attack.get("nearest_shots"), 51)
+            and attack["nearest_shots"] == report.get("shots") and number(attack.get("boss_shots"), 1)
+            and attack["boss_shots"] <= attack["nearest_shots"] and number(attack.get("shots_with_fire_input"))
+            and attack["shots_with_fire_input"] == 0, "automatic nearest-enemy attacks without fire input")
     require(report.get("prerequisite_fixture") == [], "no preseed fixture")
     evidence = report.get("endless")
     if not isinstance(evidence, dict):

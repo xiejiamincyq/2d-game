@@ -41,8 +41,6 @@ func _initialize() -> void:
 	player.global_position = Vector2(MainScript.WORLD_BOUNDS.end.x - player.get_body_radius(), 0)
 	player.drone_lasers[0].setup(player.global_position + Vector2(48, 0), player.global_position, Color.WHITE)
 	player.drone_lasers[1].setup(player.global_position - Vector2(48, 0), player.global_position, Color.WHITE)
-	player.drone_reticles[0].global_position = Vector2(MainScript.WORLD_BOUNDS.end.x + 30, 0)
-	player.drone_reticles[1].global_position = player.global_position
 	var transient: Node2D = LaserScript.new()
 	fixture.projectiles.add_child(transient)
 	transient.global_position = Vector2(MainScript.WORLD_BOUNDS.end.x + 30, 0)
@@ -53,20 +51,20 @@ func _initialize() -> void:
 	fixture._enforce_world_bounds()
 	if not _check(not player.drone_lasers[0].is_queued_for_deletion(), "boundary cleanup deleted a persistent orbit beam"):
 		return
-	if not _check(not player.drone_reticles[0].is_queued_for_deletion(), "boundary cleanup deleted a tracked reticle"):
+	if not _check(fixture.projectiles.find_children("*", "DroneLockReticle", true, false).is_empty(), "drone spawned a removed lock icon"):
 		return
 	if not _check(transient.is_queued_for_deletion() and bullet.is_queued_for_deletion(), "transient projectile cleanup was weakened"):
 		return
 	await process_frame
 	await process_frame
-	if not _check(is_instance_valid(player.drone_lasers[0]) and is_instance_valid(player.drone_reticles[0]), "owned visual disappeared after deferred cleanup"):
+	if not _check(is_instance_valid(player.drone_lasers[0]) and is_instance_valid(player.drone_lasers[1]), "owned visual disappeared after deferred cleanup"):
 		return
 	player._update_drone_lasers(1.0 / 60.0)
 	if not _check(player.drone_lasers.size() == 2 and not player.drone_lasers[0].visible, "no-target update corrupted beam slots"):
 		return
 	player.drone_count = 0
 	player._sync_drone_visuals()
-	if not _check(player.drone_lasers.is_empty() and player.drone_reticles.is_empty(), "drone removal kept owned visual references"):
+	if not _check(player.drone_lasers.is_empty() and player.drone_visuals.is_empty(), "drone removal kept owned visual references"):
 		return
 	await process_frame
 	await process_frame

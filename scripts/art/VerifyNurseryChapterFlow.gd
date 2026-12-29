@@ -20,6 +20,9 @@ var additional_sources: Array[String] = []
 var failures := 0
 var assertions := 0
 var shots := 0
+var nearest_shots := 0
+var boss_shots := 0
+var shots_with_fire_input := 0
 var moves := 0
 var samples: Array[Dictionary] = []
 var actions: Array[Dictionary] = []
@@ -120,7 +123,7 @@ func has_expected_saved_clear(progress: RefCounted) -> bool:
 	if number==FlowCatalog.CHAPTER_COUNT: return progress.is_campaign_complete() and not progress.is_unlocked(number+1)
 	return progress.is_unlocked(number+1)
 func proof_scope() -> String:
-	return "Real Main pointer UI and ordinary movement/aim/fire; no actor stat writes/direct damage or injected in-run rewards; not human playtest or final six-chapter acceptance"
+	return "Real Main pointer UI and ordinary movement/dash with automatic nearest-enemy attacks; no actor stat writes/direct damage or injected in-run rewards; not human playtest or final six-chapter acceptance"
 
 func check(ok: bool, message: String) -> void:
 	assertions += 1
@@ -202,8 +205,33 @@ static func reward_selection_count(previous_transaction: int, transaction: int, 
 	if transaction <= 0: return 3
 	return 0 if transaction != previous_transaction else clampi(selections, 0, 3)
 
-func aim_world_point(_chapter: Node, direct_point: Vector2) -> Vector2:
-	return direct_point
+# Independent distance check at emission. Never steer the weapon from this driver.
+func _audit_shot(chapter: Node, shot: Node) -> void:
+	shots += 1
+	if Input.is_action_pressed("fire"):
+		shots_with_fire_input += 1
+	var actor: Node = chapter.player
+	var selected: Node = actor.primary_target
+	var roster: Array = chapter.director.get_active_enemies()
+	if not is_instance_valid(selected) or not roster.has(selected) or selected.is_queued_for_deletion():
+		return
+	if not shot.is_inside_tree() or actor.dash_active or actor.is_stealthed() or paused:
+		return
+	var boss: Node = chapter.director.get_active_boss()
+	if not selected.health.can_accept_damage() or (selected == boss and not selected.entrance_resolved):
+		return
+	var origin: Vector2 = actor.global_position
+	var distance := origin.distance_squared_to(selected.global_position)
+	for other in roster:
+		if not is_instance_valid(other) or other.is_queued_for_deletion() or not other.health.can_accept_damage():
+			continue
+		if other == boss and not other.entrance_resolved:
+			continue
+		if origin.distance_squared_to(other.global_position) < distance:
+			return
+	nearest_shots += 1
+	if selected == boss:
+		boss_shots += 1
 
 func _run() -> void:
 	check(DisplayServer.get_name() != "headless", "native rendering required")
@@ -225,6 +253,11 @@ func _run() -> void:
 	var main = MainScene.instantiate()
 	main.campaign_store_path = output + "campaign.json"
 	main.audio_enabled = endless_context.get("profile",false)
+	# Optional quiet lab run. Keep the real audio driver, nodes and mixers;
+	# suppress only this process's master output, never the device or the game.
+	if main.audio_enabled and OS.get_environment("WASTELAND_PROFILE_QUIET") == "1":
+		AudioServer.set_bus_mute(0, true)
+		check(AudioServer.is_bus_mute(0), "could not silence the author fixture")
 	scene_host().add_child(main)
 	if main.get_parent() == root: current_scene = main
 	if endless_context.get("profile",false):
@@ -245,7 +278,7 @@ func _run() -> void:
 	if failures > 0:
 		quit(1)
 		return
-	chapter.player.fired.connect(func(_shot: Node) -> void: shots += 1)
+	chapter.player.fired.connect(func(shot: Node) -> void: _audit_shot(chapter, shot))
 	if runtime_profile!=null:
 		profile_audio_nodes=chapter.audio_enabled and not chapter.audio.silent_mode
 	await prepare_layout_capture(chapter)
@@ -284,16 +317,10 @@ func _run() -> void:
 			if resumed:
 				var threats: Array[Vector2] = []
 				var danger_distance := INF
-				var aim: Vector2 = chapter.player.position + Vector2(500, 0)
-				var nearest := INF
 				for enemy in chapter.director.get_active_enemies():
 					if not is_instance_valid(enemy) or enemy.health.current_health <= 0:
 						continue
 					threats.append(enemy.global_position)
-					var distance: float = chapter.player.position.distance_squared_to(enemy.global_position)
-					if distance < nearest:
-						nearest = distance
-						aim = enemy.global_position
 				for projectile in chapter.projectiles.get_children():
 					if projectile is Projectile and projectile.target_group == &"player" and projectile.global_position.distance_to(chapter.player.position) < 400:
 						var future: Vector2 = projectile.global_position + projectile.velocity * 0.18
@@ -310,11 +337,6 @@ func _run() -> void:
 				for axis in [["move_left", -direction.x], ["move_right", direction.x], ["move_up", -direction.y], ["move_down", direction.y]]:
 					if axis[1] > 0:
 						Input.action_press(axis[0], axis[1])
-				var view := chapter.get_viewport()
-				aim = aim_world_point(chapter, aim)
-				var at := (view.get_canvas_transform() * aim).clamp(Vector2.ONE, view.get_visible_rect().size - Vector2.ONE)
-				_inject_mouse(view, at)
-				Input.action_press("fire")
 				if steering.dash and direction != Vector2.ZERO:
 					Input.action_press("dash_melee")
 			resumed = true
@@ -343,10 +365,13 @@ func _run() -> void:
 	for path in sources:
 		check(FileAccess.get_sha256("res://" + path) == sources[path], "source changed during proof")
 	var report := {"valid": failures == 0, "scope": proof_scope(), "chapter": chapter_number(), "run_seed": chapter.run_seed, "assertions": assertions, "moves": moves, "shots": shots, "actions": actions, "sources": sources, "samples": samples,"terrain_witnesses":terrain_witnesses}
+	check(nearest_shots == shots and boss_shots > 0 and shots_with_fire_input == 0, "automatic targeting or input provenance failed")
+	report["auto_attack"] = {"nearest_shots":nearest_shots,"boss_shots":boss_shots,"shots_with_fire_input":shots_with_fire_input}
 	report.merge(additional_report())
 	if runtime_profile!=null:
 		var performance: Dictionary=runtime_profile.finish()
 		performance["audio_nodes_enabled"]=profile_audio_nodes
+		performance["master_output_muted"]=AudioServer.is_bus_mute(0)
 		performance["viewport"]=[chapter.get_viewport().get_visible_rect().size.x,chapter.get_viewport().get_visible_rect().size.y]
 		report["performance"]=performance
 		if report.has("native_scope"):
@@ -421,7 +446,11 @@ func select_first_carry(ui: Node) -> bool:
 		await menu_key(popup,KEY_DOWN)
 	if popup.get_focused_item()!=1: return false
 	await menu_key(popup,KEY_ENTER)
-	return not popup.visible
+	if popup.visible or not ui.confirm_panel.is_visible_in_tree() or not ui.cancel_button.has_focus(): return false
+	if not ui.next_button.disabled or not ui.replay_button.disabled or not ui.return_button.disabled: return false
+	for frame in 2: await process_frame
+	await _click(ui.confirm_button)
+	return ui.confirm_button.disabled
 
 func finalize_endless_clear(chapter: Node) -> bool:
 	if chapter.director.state!=chapter.director.State.CLEARED or chapter.director.defeated_boss_instance<=0: return false
@@ -464,7 +493,7 @@ func endless_after_clear(chapter: Node,report: Dictionary) -> bool:
 	var capture:=output+"returned_main.png"
 	if main.get_viewport().get_texture().get_image().save_png(capture)!=OK: return false
 	if EndlessEvidence.real_save_hashes()!=protected_saves or not EndlessEvidence.source_bank_matches(chain_source_bank): return false
-	report.scope="One real endless journey leg: normal movement/aim/fire and UI, real Boss defeat, inheritance input, exact saved coins/ordinary ability and real tent restore. No prerequisite preseed, actor stat/direct damage/reward or attack-clock writes. Not OS/human playtest, two full rounds by itself, or performance acceptance."
+	report.scope="One real endless journey leg: normal movement/dash with automatic nearest-enemy attacks and UI, real Boss defeat, inheritance input, exact saved coins/ordinary ability and real tent restore. No prerequisite preseed, actor stat/direct damage/reward or attack-clock writes. Not OS/human playtest, two full rounds by itself, or performance acceptance."
 	report.prerequisite_fixture=[]
 	report["route"]=actual_route
 	report["endless"]={"schema":1,"loop":int(endless_preparation.loop),"process_id":OS.get_process_id(),"used_preseed":false,"returned_to_main":true,"defeated_boss_instance":boss_id,"expected_kills":expected_kills,"before_state":endless_preparation.before_state,"saved_state":saved,"saved_sha256":FileAccess.get_sha256(journal_path),"parent_report_sha256":endless_preparation.parent_report_sha256,"parent_saved_sha256":endless_preparation.parent_saved_sha256,"previous_process_id":endless_preparation.previous_process_id,"choice":endless_preparation.choice,"earned_counts":endless_preparation.earned,"source_bank":chain_source_bank,"return_capture":{"file":capture.trim_prefix("res://"),"sha256":FileAccess.get_sha256(capture)},"next_entry":entry,"protected_saves":protected_saves}

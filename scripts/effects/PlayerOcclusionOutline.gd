@@ -9,6 +9,7 @@ var enemies: Node2D
 var obstacles: Node2D
 var mask_viewport: SubViewport
 var mask_actor: Node2D
+var mask_skin: Node2D
 
 func setup(target: Node2D, enemy_container: Node2D, obstacle_container: Node2D) -> void:
 	name = "PlayerOcclusionOutline"
@@ -26,6 +27,8 @@ func setup(target: Node2D, enemy_container: Node2D, obstacle_container: Node2D) 
 	mask_actor.position = Vector2(64, 76)
 	mask_actor.scale = player.native_visual.scale
 	mask_viewport.add_child(mask_actor)
+	mask_skin = preload("res://scripts/components/B1PlayerSkin.gd").new()
+	mask_skin.attach(mask_actor, true)
 	for direction in mask_actor.DIRECTIONS:
 		mask_actor.get_node(direction + "/Skeleton2D/Torso/ArmR/ForearmR/HandR/Weapon").hide()
 	texture = mask_viewport.get_texture()
@@ -81,4 +84,5 @@ func _sync_native_pose() -> void:
 	var to: Skeleton2D = mask_actor.get_node(source.facing + "/Skeleton2D")
 	for index in from.get_bone_count():
 		to.get_bone(index).transform = from.get_bone(index).transform
+	mask_skin.copy_body(player.native_motion.skin)
 	mask_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

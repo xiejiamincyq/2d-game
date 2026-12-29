@@ -4,6 +4,7 @@ signal phase_changed(phase: int)
 signal combat_cue(cue: StringName)
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
 const ENTRANCE_SECONDS := 1.4
 const TRANSITION_SECONDS := 0.65
 const MAX_ATTACK_STEP := 1.0/15.0
@@ -220,13 +221,21 @@ func _redraw_geometry() -> void:
 	queue_redraw()
 	if is_instance_valid(probe_canvas): probe_canvas.queue_redraw()
 func _draw() -> void:
-	if action_stage==Stage.WARNING and _owners_available() and _target_alive() and not target_hidden:
-		if action==&"beam": preview_beam.draw_visual(self,false)
-		else:
-			for index in range(0,preview_paths.size(),2):
-				Escape.draw_path(self,preview_paths[index],preview_paths[index+1],14)
-	if action==&"beam" and action_stage==Stage.ACTIVE and _owners_available() and _target_alive() and not target_hidden:
-		beam.draw_visual(self,true)
+	if action_stage not in [Stage.WARNING,Stage.ACTIVE] or not _owners_available() or not _target_alive() or target_hidden: return
+	if action==&"beam":
+		if action_stage==Stage.WARNING: preview_beam.draw_visual(self,false,action_elapsed/DURATIONS[action][0])
+		else: beam.draw_visual(self,true)
+		return
+	var elapsed: float = action_elapsed if action_stage==Stage.WARNING else DURATIONS[action][0]+action_elapsed
+	# Keep each lane lit up to its own release, dropping already launched shots.
+	for index in range(0,preview_paths.size(),2):
+		var probe := action==&"probes"
+		var batch := index/2 if probe else index/6
+		if (probe and probe_released[batch]) or (not probe and refract.released[batch]): continue
+		var delay: float = PROBE_RELEASES[batch] if probe else RefractVolley.RELEASES[batch]
+		var charge: float = elapsed/(DURATIONS[action][0]+delay)
+		var radius := Probe.RADIUS if probe else RefractVolley.Fragment.RADIUS
+		Guide.lane(self,to_local(preview_paths[index]),to_local(preview_paths[index+1]),radius,charge)
 func _draw_probes() -> void:
 	if action_stage==Stage.ACTIVE and _owners_available() and _target_alive() and not target_hidden:
 		match action:

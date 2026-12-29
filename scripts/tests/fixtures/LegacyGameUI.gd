@@ -4,6 +4,12 @@ signal legacy_start_requested
 signal continue_requested
 const LegacyMenu=preload("res://scripts/tests/fixtures/LegacyCampaignStartScreen.gd")
 var continue_button: Button
+var aim_reticle: Control
+
+func _ready() -> void:
+	super._ready()
+	aim_reticle = preload("res://scripts/ui/AimReticle.gd").new()
+	root.add_child(aim_reticle)
 
 func _build_start_screen() -> void:
 	start_screen = LegacyMenu.new()
@@ -30,3 +36,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		start_screen._continue()
 		return
 	super._unhandled_input(event)
+
+func set_aim_reticle_visible(active: bool) -> void:
+	if aim_reticle != null and aim_reticle.has_method("set_active"):
+		aim_reticle.call("set_active", active)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if active else Input.MOUSE_MODE_VISIBLE
+
+func _exit_tree() -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

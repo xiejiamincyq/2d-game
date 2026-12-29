@@ -1,6 +1,8 @@
 extends Area2D
 class_name ShieldPickup
 
+const Pixels = preload("res://scripts/effects/CombatPixels.gd")
+
 signal collected(value: float)
 
 @export var value: float = 9.0
@@ -21,23 +23,7 @@ func _physics_process(_delta: float) -> void:
 	pass
 
 func _draw() -> void:
-	draw_polygon(PackedVector2Array([
-		Vector2(0, -12),
-		Vector2(10, -7),
-		Vector2(8, 5),
-		Vector2(0, 13),
-		Vector2(-8, 5),
-		Vector2(-10, -7)
-	]), PackedColorArray([Color(0.25, 1.0, 0.35, 0.92)]))
-	draw_polyline(PackedVector2Array([
-		Vector2(0, -8),
-		Vector2(6, -4),
-		Vector2(5, 4),
-		Vector2(0, 9),
-		Vector2(-5, 4),
-		Vector2(-6, -4),
-		Vector2(0, -8)
-	]), Color(0.85, 1.0, 0.82), 2.0)
+	Pixels.stamp(self, Pixels.Icon.SHIELD)
 
 func _on_body_entered(body: Node) -> void:
 	if not body.is_in_group("player"):

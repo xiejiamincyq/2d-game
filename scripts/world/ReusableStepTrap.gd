@@ -2,6 +2,7 @@ extends Area2D
 ## Common stepped mechanism. Chapter visual/placement adapters are separate;
 ## this component alone does not imply that all six map fields are migrated.
 const Health = preload("res://scripts/components/HealthComponent.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainSweep = preload("res://scripts/world/TerrainSweep.gd")
 enum Stage { READY, WARNING, COOLDOWN, DESTROYED }
 const WARNING_SECONDS := 0.50
@@ -45,7 +46,7 @@ func _physics_process(delta: float) -> void:
 		if elapsed>=WARNING_SECONDS:
 			stage = Stage.COOLDOWN; elapsed = 0 # Reserve before damage callbacks.
 			if _player_on_trap() and target_player.has_method("take_damage"):
-				target_player.take_damage(DAMAGE)
+				DamageRecap.deliver(target_player, DAMAGE, &"pressure_plate")
 	elif stage==Stage.COOLDOWN:
 		elapsed += delta
 		if elapsed>=COOLDOWN_SECONDS: stage = Stage.READY; elapsed = 0

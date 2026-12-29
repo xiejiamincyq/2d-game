@@ -3,6 +3,8 @@ extends Node2D
 signal phase_changed(phase: int)
 signal reinforcements_requested(count: int)
 signal combat_cue(cue: StringName)
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
 const ENTRANCE_SECONDS := 1.4
@@ -39,7 +41,7 @@ var pause_cancelled := false
 
 func configure(actor: CharacterBody2D,target: Node2D,_shots: Node) -> void:
 	boss = actor; target_player = target
-	show_behind_parent = true
+	z_as_relative = false; z_index = -1; show_behind_parent = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_physics_process(false) # Boss calls advance exactly once per physics tick.
 	if is_instance_valid(target):
@@ -168,7 +170,7 @@ func _line_clear(origin: Vector2,target: Vector2) -> bool:
 func _deliver_damage(amount: float) -> void:
 	if not hit_delivered and _target_alive() and target_player.has_method("take_damage"):
 		hit_delivered = true # Immunity refusal cannot retry the same cast.
-		target_player.take_damage(amount,&"furnace_foreman")
+		DamageRecap.deliver(target_player, amount, StringName("furnace_" + String(action)))
 func _resolve_area_hit() -> void:
 	if hit_delivered or target_hidden or not _target_alive(): return
 	var at := target_player.global_position
@@ -235,21 +237,17 @@ func _draw() -> void:
 	if action==&"vents" and action_stage in [Stage.WARNING,Stage.ACTIVE]:
 		for center in vent_centers:
 			var at := to_local(center)
-			draw_circle(at,VENT_RADIUS,Color(hot,0.10))
-			draw_arc(at,VENT_RADIUS,0,TAU,48,ink,5,true); draw_arc(at,VENT_RADIUS,0,TAU,48,Color("f27a4b"),3,true)
-			if action_stage==Stage.WARNING: draw_arc(at,VENT_RADIUS*(1-action_elapsed/DURATIONS[action][0]),0,TAU,40,Color("f3eddc"),2,true)
+			Guide.mark(self,at,VENT_RADIUS,action_elapsed/DURATIONS[action][0],action_stage==Stage.ACTIVE)
 			if action_stage==Stage.ACTIVE:
 				for x in [-14,0,14]:
 					var flame := PackedVector2Array([at+Vector2(x-5,9),at+Vector2(x-3,-15),at+Vector2(x+2,-24),at+Vector2(x+5,9)])
 					draw_colored_polygon(flame,hot); draw_polyline(flame,ink,2,true)
 	elif action==&"jet" and action_stage==Stage.WARNING:
-		var boundary := PackedVector2Array([to_local(warning_origin)])
+		var boundary := PackedVector2Array()
 		for point in jet_points: boundary.append(to_local(point))
-		boundary.append(to_local(warning_origin))
-		draw_colored_polygon(boundary,Color(Color("f27a4b"),0.08))
-		draw_polyline(boundary,ink,4,true); draw_polyline(boundary,Color("f27a4b"),2,true)
+		Guide.cone(self,to_local(warning_origin),boundary,action_elapsed/DURATIONS[action][0])
 	elif action==&"ram" and action_stage==Stage.WARNING:
-		Escape.draw_path(self,locked_origin,locked_origin+locked_direction*RAM_SPEED*DURATIONS[action][1],boss.body_radius)
+		Guide.travel_lane(self,boss.world_bounds,locked_origin,locked_origin+locked_direction*RAM_SPEED*DURATIONS[action][1],boss.body_radius,action_elapsed/DURATIONS[action][0])
 	elif action==&"jet" and action_stage==Stage.ACTIVE:
 		# Separated ragged heat tongues, not five unbroken laser spokes.
 		for index in [1,4,6,8,11]:

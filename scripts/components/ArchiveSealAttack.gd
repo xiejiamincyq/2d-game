@@ -1,5 +1,6 @@
 extends RefCounted
 ## Finite, locked ground marks. Only the Archivist director advances combat time.
+const Guide = preload("res://scripts/effects/BossTelegraph.gd")
 const RADIUS := 24.0
 const DAMAGE := 18.0
 const OFFSET := 36.0
@@ -48,14 +49,10 @@ func cancel() -> void:
 func draw_visual(canvas: Node2D,active: bool,warning_fraction: float = 0) -> void:
 	for world in centers:
 		var at := canvas.to_local(world)
-		if not active:
-			canvas.draw_circle(at,RADIUS,Color(Color("f27a4b"),0.08))
-			canvas.draw_arc(at,RADIUS,0,TAU,32,Color("172026"),5,true)
-			canvas.draw_arc(at,RADIUS,0,TAU,32,Color("f27a4b"),3,true)
-			canvas.draw_arc(at,RADIUS*(1-clampf(warning_fraction,0,1)),0,TAU,32,Color("f3eddc"),2,true)
-			continue
+		Guide.mark(canvas,at,RADIUS,warning_fraction,active)
+		if not active: continue
 		for quadrant in range(4):
 			var angle: float = quadrant*PI/2
 			canvas.draw_arc(at,RADIUS,angle+0.16,angle+1.26,10,Color("22252f"),4)
-			canvas.draw_arc(at,RADIUS,angle+0.16,angle+1.26,10,Color("ed8877") if active else Color("eadbb4"),2)
-			if active: canvas.draw_circle(at+Vector2.from_angle(angle)*13,2,Color("ed8877"))
+			canvas.draw_arc(at,RADIUS,angle+0.16,angle+1.26,10,Guide.FLASH,2)
+			canvas.draw_rect(Rect2((at+Vector2.from_angle(angle)*13).round()-Vector2(2,2),Vector2(4,4)),Guide.GOLD)

@@ -16,6 +16,9 @@ const LoopRules = preload("res://scripts/systems/CampaignLoopRules.gd")
 const Feedback = preload("res://scripts/systems/CombatFeedback.gd")
 const Vfx = preload("res://scripts/effects/CombatVfx.gd")
 const Effects = preload("res://scripts/effects/CameraEffects.gd")
+const BOSS_EXIT_TIMEOUT_MS := 1000
+const OVERDRIVE_DRAIN := 34.0
+const IDLE_DRAIN := 7.0
 const Framing = preload("res://scripts/systems/BossCameraFraming.gd")
 const Outline = preload("res://scripts/effects/PlayerOcclusionOutline.gd")
 const NativeDeathMotion = preload("res://scripts/components/NativeScrapperMotion.gd")
@@ -47,7 +50,10 @@ var _receipt_saved := false
 var _pending_choice := ""
 var _resuming_reward := false
 var _pending_exit: Dictionary = {}
+var _waiting_for_boss_exit := false
 var manually_paused := false
+var _last_upgrade := ""
+var _starting_from_choice := false
 var leaving := false
 var kills := 0
 var elapsed := 0.0
@@ -83,6 +89,8 @@ func _ready() -> void:
 	ui.return_requested.connect(func() -> void: _leave(false))
 	ui.replay_requested.connect(func() -> void: _leave(true))
 	ui.retry_save_requested.connect(_retry_clear_save)
+	ui.retry_reward_requested.connect(_retry_reward)
+	ui.discard_and_quit_requested.connect(_discard_and_quit)
 	ui.carry_choice_requested.connect(_claim_carry)
 	ui.next_chapter_requested.connect(func() -> void:
 		if clear_saved and _chapter_number() < 6:
@@ -161,22 +169,31 @@ func _build_world() -> void:
 			)
 		audio.play_shot()
 	)
+	player.impact_received.connect(audio.play_player_impact)
 	player.health_changed.connect(ui.set_health)
 	player.shield_changed.connect(ui.set_shield)
 	player.laser_active_changed.connect(audio.set_laser_active)
 	player.entrance_finished.connect(func() -> void:
 		if not leaving and director.state == Director.State.INTRO:
 			ui.proceed_button.disabled = false
+			if ui.proceed_button.is_visible_in_tree() and not ui.details_button.has_focus():
+				ui.proceed_button.grab_focus()
 			get_tree().paused = true
 	)
 	growth = Growth.new()
 	add_child(growth)
 	growth.progression_state_changed.connect(ui.set_progression_state)
 	growth.settlement_changed.connect(func(state: Dictionary) -> void:
-		ui.set_encounter_reward(state, director.get_encounter().name)
+		if not state.closed and ui.settlement_screen.is_visible_in_tree():
+			_present_reward(state)
 	)
-	growth.upgrade_applied.connect(func(label: String) -> void: ui.show_toast(label); audio.play("upgrade"))
-	if not growth.setup_chapter_with_carry(player, _chapter_number(), session.journey.get_build()):
+	growth.upgrade_applied.connect(func(label: String) -> void:
+		# A shop receipt belongs on the decision screen. Never carry a delayed
+		# notification into the player's line of sight at the next entrance.
+		_last_upgrade = label
+		audio.play("upgrade")
+	)
+	if not growth.setup_chapter_with_carry(player, _chapter_number(), session.journey.get_build(), run_seed):
 		_modal("章节无法启动", "章节成长上下文无法初始化。未开始战斗、未保存进度；请返回帐篷。", &"error")
 		return
 	director = definition.director.new()
@@ -186,18 +203,24 @@ func _build_world() -> void:
 	director.encounter_prepared.connect(_on_prepared)
 	director.encounter_status.connect(func(encounter: Dictionary, remaining: int) -> void:
 		var label: String = definition.boss_name if director.state == Director.State.BOSS else encounter.name
-		ui.wave_label.text = "%s · %s\n剩余 %d" % [_location_label(), label, remaining]
+		ui.wave_label.text = "%s · %s  剩余 %d" % [_location_label(), label, remaining]
 	)
 	director.reward_ready.connect(_on_reward)
+	director.reward_preparation_failed.connect(_on_reward_preparation_failed)
 	director.route_ready.connect(func() -> void:
-		_modal("岔路 / 选择风险", definition.route, &"route")
+		_modal("岔路 / 选择路线", definition.route, &"route")
+		ui.risk_button.text = "立即进入%s · 额外一战，免费选一张，完成后 35 金币" % definition.risk_name
 	)
 	director.chapter_boss_ready.connect(func(label: String) -> void:
-		_modal("首领区域", label + "\n" + definition.boss_hint, &"boss")
+		if not _starting_from_choice:
+			_modal("首领区域", label + "\n" + definition.boss_hint, &"boss")
 	)
 	director.chapter_cleared.connect(save_clear)
 	director.run_failed.connect(func(reason: String) -> void:
-		_modal("探索失败", reason + "\n离开时保存金币；已继承能力与解锁保留。未继承的本局构筑重置。", &"failed")
+		var summary := reason
+		if player.health.current_health <= 0 and not player.get_last_hit_summary().is_empty():
+			summary = player.get_last_hit_summary()
+		_modal("探索失败", summary + "\n离开时保存金币，已继承能力与解锁保留。本关的临时构筑会重置。", &"failed")
 		audio.play("defeat")
 	)
 	director.boss_spawned.connect(func(boss: Node, label: String, maximum: float) -> void:
@@ -215,6 +238,7 @@ func _build_world() -> void:
 		_modal("章节无法启动", "区域资源或战斗流程无法初始化。未开始战斗、未保存进度；请返回帐篷。", &"error")
 		return
 	player.set_enemy_provider(director.get_attack_targets)
+	player.primary_target_provider = director.get_primary_targets
 	ui.set_health(player.health.current_health, player.health.max_health)
 	ui.set_shield(player.shield, player.max_shield)
 	ui.proceed_button.disabled = true
@@ -241,12 +265,19 @@ func _modal(title: String, description: String, stage: StringName) -> void:
 	if director != null and director.state == Director.State.CLEARED:
 		NativeDeathMotion.settle_cleared_death_tails(self)
 	audio.set_laser_active(false)
-	ui.present(title, description, stage)
+	var has_progress: bool = stage == &"intro" and director != null and director.encounter_index > 0
+	ui.present(title, description, stage, has_progress)
 
 func _on_prepared(encounter: Dictionary) -> void:
-	ui.wave_label.text = "%s · %s\n尚未开始" % [_location_label(), encounter.name]
-	var difficulty:="本轮敌方生命 ×%.2f；第2轮起逐轮混入异区敌人，分批增援。"%LoopRules.health_scale(run_loop)
-	_modal("%s / %s" % [_location_label(), encounter.name], "%s · 地图种子 %d\n%s\n%s" % [definition.name, run_seed, difficulty, definition.intro], &"intro")
+	ui.wave_label.text = "%s · %s" % [_location_label(), encounter.name]
+	if _starting_from_choice:
+		return
+	var brief := "%s   /   %s\n%s" % [definition.name, encounter.name, definition.field_tip]
+	var detail := "地图种子 %d   ·   本轮敌方生命 ×%.2f\n%s" % [run_seed, LoopRules.health_scale(run_loop), definition.intro]
+	if run_loop > 1:
+		detail += "\n本轮会出现异区敌人，留意分批增援。"
+	_modal(_location_label() + "   /   行动要点", brief, &"intro")
+	ui.offer_region_details(detail)
 
 func _location_label() -> String:
 	return "第%d轮 · 第%d关"%[run_loop,_chapter_number()]
@@ -266,13 +297,36 @@ func _resume_combat() -> void:
 	player.set_overdrive_active(overdrive_active)
 	framing.set_combat_state(true, false)
 
+func _on_reward_preparation_failed(finale: bool, can_retry: bool) -> void:
+	if can_retry:
+		var title := "首领前整备暂未就绪" if finale else "遭遇整备暂未就绪"
+		_modal(title, "本场战斗已结束。重试只会重新打开整备，不会重复发放奖励。\n返回帐篷会保留金币和已继承的能力，结束本次探索。", &"reward_error")
+	else:
+		_modal("整备进度不一致", "为避免重复领取，已停止准备新奖励。已有整备记录未被覆盖。\n返回帐篷会保留金币和已继承的能力，结束本次探索。", &"reward_conflict")
+
+func _retry_reward() -> void:
+	if not leaving and _pending_exit.is_empty() and ui.retry_reward_button.is_visible_in_tree():
+		director.retry_reward_preparation()
+
 func _on_reward(state: Dictionary) -> void:
 	_modal("遭遇胜利", "整备后继续探索。", &"reward")
 	ui.flow_root.hide()
-	ui.set_encounter_reward(state, director.get_encounter().name)
-	ui.show_settlement()
-	# show_screen refreshes generic labels; apply chapter wording afterwards.
-	ui.set_encounter_reward(state, director.get_encounter().name)
+	_last_upgrade = ""
+	_present_reward(state, true)
+
+func _present_reward(state: Dictionary, opening := false) -> void:
+	var preview := ""
+	if state.stage_kind == "boss_prep":
+		preview = definition.boss_name + "   /   " + definition.boss_hint
+	elif int(state.wave) == 1:
+		preview = "下一场   /   " + String(director.encounters[1].name)
+		if director.has_method("get_second_encounter_hint"):
+			var hint: String = director.get_second_encounter_hint()
+			if not hint.is_empty():
+				preview += "   ·   " + hint
+	elif int(state.wave) == 2:
+		preview = "接下来可领取补给，或进入%s多战一场。" % definition.risk_name
+	ui.set_encounter_reward(state, director.get_encounter().name, preview, _last_upgrade, opening)
 
 func _claim_offer(offer: Dictionary) -> void:
 	if leaving or manually_paused or director.state != Director.State.REWARD:
@@ -283,19 +337,33 @@ func _claim_offer(offer: Dictionary) -> void:
 		director.claim_reward(offer)
 
 func _finish_reward() -> void:
-	if not leaving:
-		director.finish_reward()
+	if not leaving and not _starting_from_choice and director.state == Director.State.REWARD:
+		_advance_from_choice(director.finish_reward)
 
 func _choose_route(route: StringName) -> void:
-	if not leaving:
-		director.choose_route(route)
+	if not leaving and not _starting_from_choice and director.state == Director.State.ROUTE:
+		_advance_from_choice(director.choose_route.bind(route))
+
+func _advance_from_choice(commit: Callable) -> void:
+	# The player has read the briefing and explicitly pressed "enter" on the
+	# previous screen. Preserve Director's independent preparation and gates.
+	_starting_from_choice = not player.is_entrance_active()
+	var accepted: bool = commit.call()
+	var launch := accepted and _starting_from_choice
+	_starting_from_choice = false
+	if launch and director.state in [Director.State.INTRO, Director.State.BOSS_READY]:
+		_proceed()
 
 func _toggle_pause() -> void:
-	if leaving or director == null or director.state not in [Director.State.COMBAT, Director.State.COLLECT, Director.State.BOSS]:
+	if leaving or not _pending_exit.is_empty() or director == null or director.state not in [Director.State.COMBAT, Director.State.COLLECT, Director.State.BOSS]:
 		return
 	manually_paused = not manually_paused
 	if manually_paused:
-		_modal("暂停探索", "空格或 Esc 继续。返回帐篷会保存金币与已继承能力，结束本局探索。", &"pause")
+		_modal("暂停探索", "WASD 移动，自动攻击最近的敌人。右键向移动方向冲刺，脚下白条满时可用。\n回车操作选中项，空格或 Esc 继续。回帐篷保留金币与继承，本关重置。", &"pause")
+		ui.offer_run_build(
+			session.journey.get_build().inherited_counts, growth.upgrade_counts,
+			growth.family_levels, growth.acquired_evolution_id, director.state == Director.State.BOSS
+		)
 	else:
 		_resume_combat()
 
@@ -319,7 +387,8 @@ func _present_carry() -> void:
 			_claim_carry("")
 			return
 		_modal("选择通关继承", "本次通关奖励已登记，可关闭游戏后继续领取。", &"cleared")
-		ui.present_chapter_clear(_chapter_number(), choices, session.journey.get_build().coins, false)
+		var build: Dictionary = session.journey.get_build()
+		ui.present_chapter_clear(_chapter_number(), choices, build.coins, false, build.inherited_counts)
 		if _resuming_reward:
 			ui.flow_title.text = "继续领取%s通关奖励" % _location_label()
 		return
@@ -329,22 +398,30 @@ func _claim_carry(card_id: String) -> void:
 	if leaving or not _clear_received or not _receipt_saved or clear_saved or not session.has_pending_clear():
 		return
 	_pending_choice = card_id
+	var chosen_label := ""
+	for card: Dictionary in session.journey.get_pending_choices():
+		if card.id == card_id:
+			chosen_label = String(card.label).trim_suffix(" · 继承一级")
+			break
 	if not session.claim_pending(card_id):
 		_modal("通关奖励 · 保存失败", session.failure_message + " 已登记奖励保留，可重试或回帐篷后继续领取。", &"save_error")
 		return
-	_show_saved_clear()
+	_show_saved_clear(chosen_label, not card_id.is_empty())
 
-func _show_saved_clear() -> void:
+func _show_saved_clear(chosen_label := "", reward_claimed := true) -> void:
 	progress = session.progress
 	clear_saved = true
 	_modal("%s通关 · 已保存" % _location_label(), "金币与继承能力已保存。", &"cleared")
 	var choices: Array[Dictionary] = []
-	ui.present_chapter_clear(_chapter_number(), choices, session.journey.get_build().coins, true)
+	var build: Dictionary = session.journey.get_build()
+	ui.present_chapter_clear(_chapter_number(), choices, build.coins, reward_claimed)
 	ui.flow_title.text = "%s通关 · 已保存" % _location_label()
-	if not _pending_choice.is_empty():
-		ui.flow_description.text = "金币 %d · 所选普通能力继承一级；重玩本关不会再次发放继承奖励。" % session.journey.get_build().coins
-	if _chapter_number() == 6:
-		ui.flow_description.text += "\n返回帐篷后继续，进入下一轮第1关；重玩仍为第%d轮第6关。" % run_loop
+	if not chosen_label.is_empty():
+		ui.flow_description.text = "金币 %d · %s 已继承至 %d 级。重玩本关不会重复领取。" % [
+			build.coins, chosen_label, build.inherited_counts[_pending_choice],
+		]
+		if _chapter_number() == 6:
+			ui.flow_description.text += "\n返回帐篷后继续，进入下一轮第1关。重玩仍为第%d轮第6关。" % run_loop
 	audio.play("victory")
 
 func _retry_clear_save() -> void:
@@ -403,10 +480,17 @@ func _process(delta: float) -> void:
 	if not leaving and director != null and not get_tree().paused and director.state in [Director.State.COMBAT, Director.State.COLLECT, Director.State.BOSS]:
 		elapsed += delta
 		ui.set_run_stats(kills, elapsed)
-		overdrive_charge = maxf(0, overdrive_charge - (34 if overdrive_active else 7) * delta)
-		if overdrive_active and overdrive_charge == 0:
-			_set_overdrive(false)
-		ui.set_overdrive_charge(overdrive_charge, overdrive_active)
+		ui.hud.update_threats(delta, director.active_enemies, projectiles, player)
+		# A final kill can trigger a full charge. The compulsory collection
+		# window lasts longer than a full boost, so preserve it for combat.
+		if director.state != Director.State.COLLECT:
+			overdrive_charge = maxf(0, overdrive_charge - (OVERDRIVE_DRAIN if overdrive_active else IDLE_DRAIN) * delta)
+			if overdrive_active:
+				if overdrive_charge == 0:
+					_set_overdrive(false)
+				else:
+					ui.set_overdrive(true, overdrive_charge / OVERDRIVE_DRAIN)
+			ui.set_overdrive_charge(overdrive_charge, overdrive_active)
 		combo_remaining = maxf(0, combo_remaining - delta)
 		if combo_remaining == 0 and combo > 0:
 			combo = 0
@@ -415,30 +499,56 @@ func _process(delta: float) -> void:
 func _set_overdrive(active: bool) -> void:
 	overdrive_active = active
 	player.set_overdrive_active(active)
-	ui.set_overdrive(active, overdrive_charge / 34.0)
+	ui.set_overdrive(active, overdrive_charge / OVERDRIVE_DRAIN)
 	if active:
 		audio.play("upgrade")
 
+func _boss_clear_in_progress() -> bool:
+	if _clear_received or not is_instance_valid(director) or director.state != Director.State.BOSS:
+		return false
+	# A close can reenter from health_changed before the credit, or from
+	# boss_defeated just after the actor has been removed from the director.
+	var boss: Node = director.get_active_boss()
+	return director.boss_defeat_pending or director.boss_defeated_for_wave or (boss != null and boss.health.current_health <= 0.0)
+
 func _leave(replay: bool, quit_app := false, destination_chapter := 0) -> void:
-	if leaving:
+	if leaving or _waiting_for_boss_exit:
 		return
+	if _boss_clear_in_progress():
+		# Only the director's normal tree exit can authorize a clear. Do not set
+		# leaving or write a coin-only checkpoint while that signal is pending.
+		_waiting_for_boss_exit = true
+		var deadline := Time.get_ticks_msec() + BOSS_EXIT_TIMEOUT_MS
+		while _boss_clear_in_progress() and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		_waiting_for_boss_exit = false
+		if _boss_clear_in_progress():
+			_exit_save_failed(replay, quit_app, destination_chapter, "等待首领通关确认超时，奖励尚未登记。请重试保存。")
+			return
 	# An accepted death is not just a balance checkpoint. Retry its receipt before
 	# abandoning the scene after a transient save failure; never lose the reward.
 	if _clear_received and not _receipt_saved:
 		save_clear(_chapter_number())
 		if not _receipt_saved:
-			if quit_app:
-				get_tree().quit(1)
+			_exit_save_failed(replay, quit_app, destination_chapter)
 			return
 	if not quit_app and replay and session != null and session.has_pending_clear():
 		return
 	if growth != null and session != null and not session.checkpoint_coins(growth.coins):
-		_pending_exit = {"replay":replay,"quit_app":quit_app,"destination_chapter":destination_chapter}
-		_modal("旅程保存失败", session.failure_message, &"save_error")
-		ui.retry_save_button.text = "重试保存并离开"
-		if quit_app:
-			get_tree().quit(1)
+		_exit_save_failed(replay, quit_app, destination_chapter)
 		return
+	_finish_leave(replay, quit_app, destination_chapter)
+
+func _exit_save_failed(replay: bool, quit_app: bool, destination_chapter: int, notice := "") -> void:
+	_pending_exit = {"replay": replay, "quit_app": quit_app, "destination_chapter": destination_chapter}
+	_modal("旅程保存失败", notice if not notice.is_empty() else session.failure_message, &"save_error")
+	ui.offer_exit_retry(quit_app, _clear_received and not _receipt_saved)
+
+func _discard_and_quit() -> void:
+	if not leaving and not _pending_exit.is_empty():
+		_finish_leave(false, true, 0)
+
+func _finish_leave(replay: bool, quit_app: bool, destination_chapter: int) -> void:
 	_pending_exit.clear()
 	leaving = true
 	get_tree().paused = true
@@ -453,7 +563,7 @@ func _leave(replay: bool, quit_app := false, destination_chapter := 0) -> void:
 			return
 		await get_tree().process_frame
 	if quit_app:
-		get_tree().quit(0)
+		_finish_close(0)
 		return
 	var selected_chapter: int = _chapter_number() if destination_chapter == 0 else destination_chapter
 	var destination: Node = Registry.instantiate_chapter(selected_chapter) if replay else load("res://scenes/Main.tscn").instantiate()
@@ -481,6 +591,9 @@ func _leave(replay: bool, quit_app := false, destination_chapter := 0) -> void:
 	if destination.get_parent() == get_tree().root:
 		get_tree().current_scene = destination
 	queue_free()
+
+func _finish_close(exit_code: int) -> void:
+	get_tree().quit(exit_code)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
