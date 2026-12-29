@@ -3,6 +3,7 @@ extends Node2D
 signal phase_changed(phase: int)
 signal reinforcements_requested(count: int)
 signal combat_cue(cue: StringName)
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
 const ENTRANCE_SECONDS := 1.4
@@ -166,7 +167,7 @@ func _point_visible(point: Vector2) -> bool:
 func _deliver_damage(amount: float) -> void:
 	if hit_delivered or not _target_alive() or not target_player.has_method("take_damage"): return
 	hit_delivered = true
-	target_player.take_damage(amount,&"salt_tide")
+	DamageRecap.deliver(target_player, amount, StringName("tide_" + String(action)))
 func ring_radius(seconds: float) -> float: return lerpf(RING_START,RING_END,clampf(seconds/DURATIONS[&"ripple"][1],0,1))
 func _sweep_claws(before: float,after: float) -> void:
 	var serial := action_serial

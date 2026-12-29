@@ -31,7 +31,10 @@ func _wait_entrance(chapter: Node) -> void:
 		await process_frame
 	check(not chapter.ui.proceed_button.disabled, "natural entrance never enabled entry")
 func _battle(chapter: Node) -> void:
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state == chapter.director.State.COMBAT and not paused, "real UI did not start encounter")
 	check(chapter.map.heat_field.active, "combat did not activate heat field")
 	chapter._toggle_pause()
@@ -100,9 +103,8 @@ func _run() -> void:
 	check(chapter.director.route == &"risk" and chapter.director.encounter_index == 2, "risk skipped extra encounter")
 	await _battle(chapter)
 	check(Support.claim_chapter_finale(chapter), "risk must pass real finale UI before Boss")
-	check(chapter.ui.proceed_button.visible and not chapter.ui.proceed_button.text.contains("过渡"), "Boss button still transitional")
-	check(chapter.ui.flow_description.text.contains("短扇喷") and chapter.ui.flow_description.text.contains("冲撞") and chapter.ui.flow_description.text.contains("热喷口"), "Boss prep missing actual attacks")
-	chapter.ui.proceed_button.pressed.emit()
+	check(chapter.director.state == chapter.director.State.BOSS and not chapter.ui.settlement_screen.close_button.text.contains("过渡"), "Boss button still transitional")
+	check(chapter.ui.settlement_screen.next_hint.text.contains("短扇喷") and chapter.ui.settlement_screen.next_hint.text.contains("冲撞") and chapter.ui.settlement_screen.next_hint.text.contains("热喷口"), "Boss prep missing actual attacks")
 	var boss = chapter.director.get_active_boss()
 	check(boss != null and chapter.ui.boss_health_bar.visible, "Boss ownership/HUD absent")
 	check(chapter.ui.wave_label.text.contains("第2关") and chapter.ui.wave_label.text.contains("炉心督工"), "Boss HUD names wrong chapter")
@@ -153,8 +155,7 @@ func _run() -> void:
 	await _battle(supply)
 	supply.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(supply), "supply must pass real finale UI before Boss")
-	check(supply.director.route == &"supply" and supply.director.state == supply.director.State.BOSS_READY, "supply route did not reach Boss after finale")
-	supply.ui.proceed_button.pressed.emit()
+	check(supply.director.route == &"supply" and supply.director.state == supply.director.State.BOSS, "supply route did not reach Boss after finale")
 	var replay_boss = supply.director.get_active_boss()
 	for frame in 360:
 		if replay_boss.entrance_resolved: break

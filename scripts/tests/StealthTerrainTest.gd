@@ -111,7 +111,9 @@ func _walk(fixture: Dictionary, direction: Vector2, seconds := 0.8, start_dash :
 	if start_dash:
 		Input.action_press(&"dash_melee")
 	if fire_once:
-		Input.action_press(&"fire")
+		# Force the low-level shot transition in isolation. Production auto-fire
+		# waits for natural expiry, verified by AutoAttackTest.
+		player._fire()
 	player.set_physics_process(true)
 	while Engine.get_physics_frames() - first_step < requested_steps:
 		await physics_frame
@@ -130,8 +132,6 @@ func _walk(fixture: Dictionary, direction: Vector2, seconds := 0.8, start_dash :
 			samples[-1]["enemy_position"] = fixture.probe_enemy.global_position
 			samples[-1]["enemy_attacking"] = fixture.probe_enemy.is_attacking
 			samples[-1]["player_health"] = player.health.current_health
-		if fire_once:
-			Input.action_release(&"fire")
 		previous_step = current_step
 	_release_input()
 	player.set_physics_process(false)

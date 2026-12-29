@@ -6,6 +6,7 @@ signal exploded(world_position: Vector2, radius: float)
 const TerrainDamage = preload("res://scripts/components/TerrainDamageQuery.gd")
 const PROXIMITY_RADIUS := 44.0
 const EXPLOSION_RADIUS := 82.0
+const BOSS_CORE_MULTIPLIER := 2.0
 
 var enemy_provider: Callable
 var exploded_once := false
@@ -72,10 +73,19 @@ func _explode() -> void:
 		if not is_instance_valid(node) or node.is_queued_for_deletion() or seen.has(node.get_instance_id()): continue
 		seen[node.get_instance_id()]=true
 		var direction: Vector2=(node.global_position-global_position).normalized()
-		node.take_damage(resolved_damage,DamageTypes.PROJECTILE,direction)
+		node.take_damage(_blast_damage(node, resolved_damage), DamageTypes.PROJECTILE, direction)
 		if not _live(): queue_free(); return
 	exploded.emit(global_position, EXPLOSION_RADIUS)
 	queue_free()
+
+# Compensate for the evolution's slower cadence only when the inner
+# blast actually overlaps a Boss. Outer splash, mobs and terrain stay flat.
+func _blast_damage(target: Node2D, base: float) -> float:
+	if target.is_in_group(&"bosses") and not target.is_in_group(&"destructible_terrain"):
+		var body_radius := float(target.get("body_radius")) if target.get("body_radius") != null else 0.0
+		if global_position.distance_to(target.global_position) <= PROXIMITY_RADIUS + body_radius:
+			return base * BOSS_CORE_MULTIPLIER
+	return base
 
 func _get_enemies() -> Array:
 	if enemy_provider.is_valid():

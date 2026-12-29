@@ -19,6 +19,7 @@ const CombatView = preload("res://scripts/systems/CombatView.gd")
 const LobbedProjectileScript = preload("res://scripts/components/LobbedProjectile.gd")
 const HealthComponentScript = preload("res://scripts/components/HealthComponent.gd")
 const DamageTypes = preload("res://scripts/components/DamageTypes.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const BurnStatusScript = preload("res://scripts/components/BurnStatus.gd")
 const EnemyFlockScript = preload("res://scripts/components/EnemyFlock.gd")
 const ScrapperAttackScript = preload("res://scripts/components/ScrapperAttack.gd")
@@ -534,7 +535,12 @@ func apply_burn_stack(
 	slow_fraction: float = 0.0,
 	damage_source: StringName = DamageTypes.BURN
 ) -> bool:
-	return burn_status.apply_stack(base_attack, duration, slow_fraction, damage_source)
+	var added: bool = burn_status.apply_stack(base_attack, duration, slow_fraction, damage_source)
+	if flash_timer > 0.0 and get_burn_stack_count() > 0:
+		flash_timer = 0.0
+		_update_hit_flash()
+		_queue_visual_redraw()
+	return added
 
 func get_burn_stack_count() -> int:
 	return burn_status.get_stack_count()
@@ -835,7 +841,7 @@ func take_damage(
 	var killed: bool = health.current_health <= 0.0
 	if is_instance_valid(hit_feedback):
 		hit_feedback.request_hit(hit_direction, body_radius, actual_damage)
-	flash_timer = 0.08
+	flash_timer = HitFeedbackScript.body_flash_duration(resolved_source, get_burn_stack_count() > 0)
 	if native_visual != null and not killed:
 		native_motion.notify_hit()
 		native_motion.update(self, 0.0)
@@ -901,7 +907,7 @@ func _update_melee_attack(delta: float, player: Node2D, distance: float) -> void
 		var terrain_attack=preload("res://scripts/components/TerrainAttackDamage.gd")
 		var terrain_targets:=terrain_attack.visible(self,terrain_query.collect_in_circle(self,global_position,attack_range+8.0),global_position)
 		if global_position.distance_to(player.global_position) <= attack_range + 8.0 and player.has_method("take_damage"):
-			player.take_damage(contact_damage)
+			DamageRecap.deliver(player, contact_damage, &"enemy_contact")
 		terrain_attack.apply(self,terrain_targets,global_position,contact_damage,&"enemy",{},func(): return is_attacking)
 	if attack_timer <= -attack_recovery:
 		is_attacking = false
@@ -989,6 +995,7 @@ func _fire_marksman(player: Node2D) -> void:
 	shot.global_position = native_motion.get_safe_muzzle(self) if native_visual != null else global_position
 	shot.velocity = (ranged_target_position - shot.global_position).normalized() * ENEMY_PROJECTILE_BASE_SPEED * MARKSMAN_PROJECTILE_SPEED_MULTIPLIER
 	shot.damage = 36.0
+	shot.damage_source = &"marksman"
 	shot.lifetime = 2.0
 	shot.target_group = &"player"
 	shot.tint = HostilePalette.CORAL

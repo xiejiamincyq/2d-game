@@ -2,6 +2,7 @@ extends "res://scripts/components/ScrapperAttack.gd"
 ## Locked short-range pulse. No pounce or visual event can apply damage.
 func get_warning_duration() -> float: return 0.40
 func get_released_delay() -> float: return 0.15
+func _contact_source() -> StringName: return &"mote_pulse"
 func cancel() -> void:
 	stage = Stage.IDLE
 	cooldown = 2.2

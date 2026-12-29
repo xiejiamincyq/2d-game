@@ -5,6 +5,8 @@ func _run() -> void:
 	var before := FileAccess.get_sha256(Store.DEFAULT_PATH) if FileAccess.file_exists(Store.DEFAULT_PATH) else ""
 	var chapter: Node = _fixture()
 	if chapter == null: quit(1); return
+	chapter.player.advance_entrance(chapter.player.get_entrance_duration() + 0.01)
+	check(not chapter.player.is_entrance_active(), "actual entrance gate never unlocked")
 	await _clear_encounter(chapter)
 	await _clear_encounter(chapter)
 	chapter.ui.supply_button.pressed.emit()
@@ -29,7 +31,7 @@ func _run() -> void:
 	check(chapter.player.active_build_evolutions.has("orbital_storm") and not screen.close_button.disabled, "UI free evolution did not update real Player/close gate")
 	check(screen.hint_label.text.contains("迎战首领") and not screen.hint_label.text.contains("下一波"), "claimed reward resets to legacy wording")
 	chapter.ui.settlement_screen.close_button.pressed.emit()
-	check(chapter.director.state == chapter.director.State.BOSS_READY and chapter.ui.proceed_button.is_visible_in_tree() and not screen.visible, "UI close failed to show true Boss preparation")
+	check(chapter.director.state == chapter.director.State.BOSS and not chapter.ui.flow_root.visible and chapter.director.get_active_boss() != null and not screen.visible, "UI confirmation failed to start the advertised Boss")
 	check(not FileAccess.file_exists(chapter.campaign_store_path), "UI wrote a premature permanent clear")
 	await _dispose(chapter)
 	check(before == (FileAccess.get_sha256(Store.DEFAULT_PATH) if FileAccess.file_exists(Store.DEFAULT_PATH) else ""), "user save changed")

@@ -5,6 +5,15 @@ const Definitions = preload("res://scripts/campaign/ChapterRunDefinitions.gd")
 const Grenade = preload("res://scripts/components/GrenadeProjectile.gd")
 const Trap = preload("res://scripts/world/ReusableStepTrap.gd")
 const Obstacle = preload("res://scripts/world/ArenaObstacle.gd")
+class Receiver extends Node2D:
+	var body_radius := 12.0
+	var damage_received := 0.0
+	var hits := 0
+	func take_damage(amount: float, _source: StringName, _direction: Vector2) -> bool:
+		damage_received += amount
+		hits += 1
+		return true
+
 var checks:=0
 var failures:=0
 func check(ok: bool,label: String) -> void:
@@ -30,8 +39,36 @@ func run() -> void:
 	await trap_and_world_isolation()
 	await crowded_targets()
 	await thin_wall_flight()
+	await boss_center_and_splash()
 	if failures==0: print("TEST PASS: GrenadeTerrainTest %d"%checks)
 	quit(1 if failures else 0)
+func boss_center_and_splash() -> void:
+	var host := Node2D.new()
+	root.add_child(host)
+	var receivers: Array[Node] = []
+	for i in 5:
+		var target := Receiver.new()
+		if i < 4:
+			target.add_to_group(&"bosses")
+		target.position.x = [0.0, 56.0, 56.1, 94.1, 5.0][i]
+		host.add_child(target)
+		receivers.append(target)
+	receivers.append(receivers[0])
+	var plate := Trap.new()
+	host.add_child(plate)
+	await tick()
+	await tick()
+	var grenade := blast(host, Vector2.ZERO, 11)
+	grenade.enemy_provider = func(): return receivers
+	grenade._explode()
+	grenade._explode()
+	check(receivers[0].damage_received == 22 and receivers[0].hits == 1, "one inner Boss hit, never a second damage event")
+	check(receivers[1].damage_received == 22 and receivers[2].damage_received == 11, "exact core + body radius boundary, then ordinary splash")
+	check(receivers[3].hits == 0 and receivers[4].damage_received == 11, "outer miss and nearby normal enemy")
+	check(plate.health.current_health == 69, "same explosion preserves ordinary terrain damage")
+	host.free()
+	await process_frame
+
 func map_case(chapter: int) -> void:
 	var host:=Node2D.new(); root.add_child(host)
 	var definition: Dictionary=Definitions.get_definition(chapter)

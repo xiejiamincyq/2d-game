@@ -3,6 +3,7 @@ extends Node2D
 signal phase_changed(phase: int)
 signal reinforcements_requested(count: int)
 signal combat_cue(cue: StringName)
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 enum State { ENTRANCE,PHASE_1,TRANSITION_1,PHASE_2,TRANSITION_2,PHASE_3,DEATH }
 enum Stage { IDLE,WARNING,ACTIVE,RECOVERY }
 const ENTRANCE_SECONDS := 1.4
@@ -168,7 +169,7 @@ func _line_clear(origin: Vector2,target: Vector2) -> bool:
 func _deliver_damage(amount: float) -> void:
 	if not hit_delivered and _target_alive() and target_player.has_method("take_damage"):
 		hit_delivered = true # Immunity refusal cannot retry the same cast.
-		target_player.take_damage(amount,&"furnace_foreman")
+		DamageRecap.deliver(target_player, amount, StringName("furnace_" + String(action)))
 func _resolve_area_hit() -> void:
 	if hit_delivered or target_hidden or not _target_alive(): return
 	var at := target_player.global_position

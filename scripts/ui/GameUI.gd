@@ -19,7 +19,6 @@ const ResultScene = preload("res://scenes/ui/ResultScreen.tscn")
 const WaveBannerScene = preload("res://scenes/ui/WaveBanner.tscn")
 const BossHealthBarScript = preload("res://scripts/ui/BossHealthBar.gd")
 const BossEntranceOverlayScript = preload("res://scripts/ui/BossEntranceOverlay.gd")
-const AimReticleScript = preload("res://scripts/ui/AimReticle.gd")
 const BossDirectionIndicatorScript = preload("res://scripts/ui/BossDirectionIndicator.gd")
 const MintFarmTheme = preload("res://themes/MintFarmTheme.tres")
 const CampaignStartScreen = preload("res://scripts/ui/CampaignStartScreen.gd")
@@ -32,7 +31,6 @@ var result_screen: Control
 var wave_banner: Control
 var boss_health_bar: Control
 var boss_entrance_overlay: Control
-var aim_reticle: Control
 var boss_direction_indicator: Control
 var start_backdrop: Control
 var start_screen: Control
@@ -80,7 +78,6 @@ func _ready() -> void:
 	wave_banner = WaveBannerScene.instantiate()
 	boss_health_bar = BossHealthBarScript.new()
 	boss_entrance_overlay = BossEntranceOverlayScript.new()
-	aim_reticle = AimReticleScript.new()
 	boss_direction_indicator = BossDirectionIndicatorScript.new()
 	root.add_child(hud)
 	root.add_child(pause_screen)
@@ -89,7 +86,6 @@ func _ready() -> void:
 	root.add_child(wave_banner)
 	root.add_child(boss_health_bar)
 	root.add_child(boss_entrance_overlay)
-	root.add_child(aim_reticle)
 	root.add_child(boss_direction_indicator)
 	_build_combat_status_layout()
 	_build_start_screen()
@@ -142,7 +138,7 @@ func _refresh_status_layout() -> void:
 	status_layout_pending = false
 	var available_width := maxf(0.0, status_viewport_size.x - 28.0)
 	var boss_width: float = boss_health_bar.get_preferred_width(status_viewport_size)
-	if hud.combo_panel.visible:
+	if hud.combo_panel.visible and hud.combo_panel.get_parent() == combat_status_row:
 		boss_width = minf(boss_width, available_width - hud.combo_panel.get_combined_minimum_size().x - 8.0)
 	boss_health_bar.custom_minimum_size = Vector2(maxf(0.0, boss_width), BossHealthBarScript.BAR_HEIGHT)
 	# Follow actual grid height (including the two-column layout), not a fixed Y.
@@ -198,7 +194,10 @@ func _bind_compatibility_references() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if start_screen.visible and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_ENTER, KEY_SPACE] and start_screen.page == CampaignStartScreen.Page.COVER:
-			start_screen.request_primary()
+			# A focused button acts on release. Do not also launch the
+			# primary chapter on key-down while browsing or quitting.
+			if get_viewport().gui_get_focus_owner() == null:
+				start_screen.request_primary()
 			return
 	if result_screen.visible and event is InputEventKey and event.pressed and event.keycode == KEY_R:
 		restart_requested.emit()
@@ -329,6 +328,7 @@ func hide_start_screen() -> void:
 func set_bgm_state(volume: float, muted: bool) -> void:
 	hud.bgm_volume_slider.set_value_no_signal(clampf(volume, 0, 1) * 100)
 	hud.bgm_toggle_button.set_pressed_no_signal(muted)
+	hud.bgm_toggle_button.text = "开声" if muted else "静音"
 	start_screen.set_bgm_state(volume, muted)
 
 func _forward_bgm_volume(value: float) -> void:
@@ -338,13 +338,3 @@ func _forward_bgm_volume(value: float) -> void:
 func _forward_bgm_mute(muted: bool) -> void:
 	set_bgm_state(hud.bgm_volume_slider.value / 100, muted)
 	bgm_mute_changed.emit(muted)
-
-func set_aim_reticle_visible(active: bool) -> void:
-	if aim_reticle != null and aim_reticle.has_method("set_active"):
-		aim_reticle.call("set_active", active)
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if active else Input.MOUSE_MODE_VISIBLE
-
-func _exit_tree() -> void:
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

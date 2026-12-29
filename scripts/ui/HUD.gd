@@ -38,6 +38,13 @@ var _charge_style_initialized := false
 var _last_charge_active := false
 var _last_charge_percent := -1
 var _grid_layout_pending := false
+var overdrive_detail: Label
+var _last_overdrive_tenth := -1
+var _chapter_layout := false
+var _obstruction_clock := 0.0
+var _stats_fade_remaining := 0.0
+var _stage_fade_remaining := 0.0
+var _faded_cards: Array[Control] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -190,6 +197,98 @@ func _build_hud() -> void:
 	add_child(toast_overlay)
 	_build_bottom_status_layout()
 
+func enable_chapter_layout(volume_parent: Container) -> void:
+	if _chapter_layout:
+		return
+	_chapter_layout = true
+	bgm_volume_slider.reparent(volume_parent, false)
+	bgm_volume_slider.custom_minimum_size = Vector2(200, 44)
+	bgm_volume_slider.focus_mode = Control.FOCUS_ALL
+	pause_button.custom_minimum_size.x = 68
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wave_label.add_theme_font_size_override("font_size", 15)
+	level_label.add_theme_font_size_override("font_size", 15)
+	var widths := [238, 184, 286, 160]
+	for index in widths.size():
+		var card: PanelContainer = grid.get_child(index)
+		card.custom_minimum_size = Vector2(widths[index], 54)
+		var style := card.get_theme_stylebox("panel") as StyleBoxFlat
+		style.content_margin_top = 5
+		style.content_margin_bottom = 5
+		style.shadow_size = 2
+		card.get_child(0).add_theme_constant_override("separation", 1)
+	_faded_cards = [grid.get_child(1), grid.get_child(2)]
+	# The combo no longer competes with the Boss bar and incoming enemies.
+	var chips := HBoxContainer.new()
+	chips.name = "ChargeAndCombo"
+	chips.add_theme_constant_override("separation", 8)
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chips.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bottom_status_stack.add_child(chips)
+	overdrive_panel.reparent(chips, false)
+	combo_panel.reparent(chips, false)
+	combo_panel.custom_minimum_size = Vector2(116, 44)
+	var combo_style := overdrive_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	combo_panel.add_theme_stylebox_override("panel", combo_style)
+	overdrive_detail = _make_label("")
+	overdrive_detail.name = "OverdriveTimer"
+	overdrive_detail.add_theme_color_override("font_color", Color("81381e"))
+	overdrive_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	overdrive_detail.hide()
+	overdrive_bar.get_parent().add_child(overdrive_detail)
+	_refresh_grid_columns()
+
+func update_threats(delta: float, enemies: Array, projectiles: Node, player: Node2D) -> void:
+	# Actor anchors sit below heads and health ticks. Include their visible
+	# height and motion between samples. Health and pause stay solid.
+	if not _chapter_layout:
+		return
+	_obstruction_clock -= delta
+	_stats_fade_remaining -= delta
+	_stage_fade_remaining -= delta
+	if _obstruction_clock > 0:
+		return
+	_obstruction_clock = 1.0 / 24.0
+	var world_to_hud := get_viewport().get_canvas_transform()
+	var stats_rect := _faded_cards[0].get_global_rect()
+	var stage_rect := _faded_cards[1].get_global_rect()
+	var stats_area := stats_rect.grow_individual(36, 28, 36, 86)
+	var stage_area := stage_rect.grow_individual(36, 28, 36, 86)
+	var player_at := world_to_hud * player.global_position
+	var stats_busy := stats_area.has_point(player_at)
+	var stage_busy := stage_area.has_point(player_at)
+	for actor in enemies:
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion():
+			continue
+		var at: Vector2 = world_to_hud * actor.global_position
+		stats_busy = stats_busy or stats_area.has_point(at)
+		stage_busy = stage_busy or stage_area.has_point(at)
+		if stats_busy and stage_busy:
+			break
+	if not stats_busy or not stage_busy:
+		stats_area = stats_rect.grow(30)
+		stage_area = stage_rect.grow(30)
+		for projectile in projectiles.get_children():
+			if not projectile is Node2D or projectile.is_queued_for_deletion():
+				continue
+			if projectile is Projectile:
+				if projectile.target_group != &"player":
+					continue
+			elif projectile.get("target_player") == null and not projectile.is_in_group(&"enemies"):
+				continue
+			var at: Vector2 = world_to_hud * projectile.global_position
+			stats_busy = stats_busy or stats_area.has_point(at)
+			stage_busy = stage_busy or stage_area.has_point(at)
+			if stats_busy and stage_busy:
+				break
+	if stats_busy:
+		_stats_fade_remaining = 0.12
+	if stage_busy:
+		_stage_fade_remaining = 0.12
+	_faded_cards[0].modulate.a = 0.24 if _stats_fade_remaining > 0 else 1.0
+	_faded_cards[1].modulate.a = 0.24 if _stage_fade_remaining > 0 else 1.0
+
 func _build_bottom_status_layout() -> void:
 	bottom_status_stack = VBoxContainer.new()
 	bottom_status_stack.name = "BottomStatusStack"
@@ -322,6 +421,13 @@ func clear_combo() -> void:
 	combo_panel.visible = false
 
 func set_overdrive(active: bool, remaining: float = 0.0) -> void:
+	if _chapter_layout:
+		var tenth := maxi(1, roundi(remaining * 10.0)) if active else -1
+		if _last_overdrive_tenth != tenth:
+			overdrive_detail.visible = active
+			overdrive_detail.text = "%.1fs  无敌 · 全武器强化" % (tenth / 10.0) if active else ""
+			_last_overdrive_tenth = tenth
+		return
 	if not active:
 		return
 	combo_panel.visible = true
@@ -354,7 +460,11 @@ func set_collection_window(remaining: float, duration: float) -> void:
 	var safe_duration := maxf(duration, 0.01)
 	collection_bar.max_value = safe_duration
 	collection_bar.value = clampf(remaining, 0.0, safe_duration)
-	collection_label.text = "倒计时：%.1fs" % maxf(0.0, remaining)
+	if _chapter_layout:
+		var benefit := "超载计时暂停" if _last_charge_active else "保留当前充能"
+		collection_label.text = "拾取  %.1fs   ·   %s" % [maxf(0.0, remaining), benefit]
+	else:
+		collection_label.text = "倒计时：%.1fs" % maxf(0.0, remaining)
 	collection_panel.visible = remaining > 0.0
 	collection_panel.modulate.a = clampf(remaining / 0.35, 0.0, 1.0)
 

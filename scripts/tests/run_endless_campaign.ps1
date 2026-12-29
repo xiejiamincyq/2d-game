@@ -10,8 +10,15 @@ param(
 $ErrorActionPreference='Stop'
 $taskRoot=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $taskEvidence=Join-Path $taskRoot 'build/diagnostics/campaign-goal'
-$taskEngine='C:/Users/21604/AppData/Local/Microsoft/WinGet/Packages/GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7-stable_win64_console.exe'
-$taskPython='C:/ProgramData/miniconda3/python.exe'
+$taskEngine=$env:GODOT_BIN
+if([string]::IsNullOrWhiteSpace($taskEngine)) {
+    $taskEngine=(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet/Packages') -Filter 'Godot_v4.7-stable_win64_console.exe' -File -Recurse | Select-Object -First 1).FullName
+}
+if(-not $taskEngine -or -not (Test-Path -LiteralPath $taskEngine -PathType Leaf)) { throw 'Set GODOT_BIN to the Godot 4.7 console executable.' }
+$taskEngine=(Resolve-Path -LiteralPath $taskEngine).Path
+$taskPython=if($env:PYTHON_BIN) { $env:PYTHON_BIN } else { (Get-Command python -ErrorAction Stop).Source }
+[IO.Directory]::CreateDirectory($taskEvidence) | Out-Null
+$taskPosition=if($env:WASTELAND_OFFSCREEN -eq '1') { '--position -24000,-24000 ' } else { '' }
 $taskDrivers=@('VerifyNativePlayerChapter','VerifyFoundryChapterFlow','VerifySaltChapterFlow','VerifyArchiveChapterFlow','VerifyEchoChapterFlow','VerifyRiftChapterFlow')
 $taskMarkers=@('VerifyNurseryChapterFlow','VerifyFoundryChapterFlow','VerifySaltChapterFlow','VerifyArchiveChapterFlow','VerifyEchoChapterFlow','VerifyRiftChapterFlow')
 if($StartStage -gt $StopAfterStage) { throw 'StartStage must not exceed StopAfterStage' }
@@ -35,7 +42,7 @@ foreach($taskStage in $StartStage..$StopAfterStage) {
     $taskStderr=Join-Path $taskEvidence ($taskId+'.stderr.log')
     $taskProfile=$ProfileMode -eq 'all' -or ($ProfileMode -eq 'second' -and $taskLoop -gt 1)
     $taskClockArgs=if($taskProfile) {''} else {'--audio-driver Dummy --fixed-fps 60 '}
-    $taskArguments=$taskClockArgs+'--max-fps 120 --path "'+$taskRoot+'" --script scripts/art/'+$taskDrivers[$taskChapter-1]+'.gd --quit-after 150000 -- '+$taskId+' '+$taskRouteArg+'journey_profile='+[int]$taskProfile+' journey_route='+$taskRoute+' journey='+$taskParentArg
+    $taskArguments=$taskPosition+$taskClockArgs+'--max-fps 120 --path "'+$taskRoot+'" --script scripts/art/'+$taskDrivers[$taskChapter-1]+'.gd --quit-after 150000 -- '+$taskId+' '+$taskRouteArg+'journey_profile='+[int]$taskProfile+' journey_route='+$taskRoute+' journey='+$taskParentArg
     Write-Output ('ENDLESS LEG RUN: stage='+$taskStage+' loop='+$taskLoop+' chapter='+$taskChapter+' route='+$taskRoute+' real_profile='+$taskProfile)
     $taskProcess=Start-Process -FilePath $taskEngine -ArgumentList $taskArguments -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput $taskStdout -RedirectStandardError $taskStderr -PassThru
     $taskOwnedHandle=$taskProcess.Handle
@@ -76,6 +83,7 @@ foreach($taskStage in $StartStage..$StopAfterStage) {
     if($LASTEXITCODE -ne 0) { throw ('Independent journey file/state gate failed: '+$taskId) }
     if($taskReport.route -cne $taskRoute) { throw 'Actual selected route differs from requested route' }
     if($taskProfile -and ($null -eq $taskReport.performance -or $taskReport.performance.sampled -isnot [bool] -or -not $taskReport.performance.sampled)) { throw 'Requested actual profile was not sampled' }
+    if($taskProfile -and $env:WASTELAND_PROFILE_QUIET -eq '1' -and $taskReport.performance.master_output_muted -ne $true) { throw 'Quiet profile output was not verified' }
     $taskReceipt=[ordered]@{schema=1;actual_exit=$taskExit;report_sha256=(Get-FileHash -LiteralPath $taskReportPath).Hash.ToLowerInvariant();log_sha256=(Get-FileHash -LiteralPath (Join-Path $taskFolder 'driver.log')).Hash.ToLowerInvariant();engine_process_id=$taskReport.endless.process_id;launcher_process_id=$taskProcess.Id;observed_engine_process_ids=@($taskObserved)}
     [IO.File]::WriteAllText((Join-Path $taskFolder 'exit-report.json'),($taskReceipt | ConvertTo-Json),[Text.UTF8Encoding]::new($false))
     Write-Output ('ENDLESS LEG ACCEPTED: stage='+$taskStage+' actual_exit='+$taskExit+' coins='+$taskReport.endless.saved_state.coins)

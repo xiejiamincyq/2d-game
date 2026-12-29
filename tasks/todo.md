@@ -1,4 +1,4 @@
-> 当前执行清单：[2026-10-30 可读性优化](usability-optimization-20261030.md)；当前状态与候选见 [本轮结果](../docs/usability-optimization-20261030.md)。以下旧状态仅用于历史追溯。
+> 当前工作见 [12 月旅程改进](../docs/journey-20261213.md) 与 [发行验收清单](../docs/release/current-readiness.md)。[10 月可读性优化](usability-optimization-20261030.md)及下文仅用于历史追溯。
 
 # 五分钟暴兵：执行清单
 

@@ -4,12 +4,13 @@ extends "res://scripts/systems/EncounterCombatCore.gd"
 signal encounter_prepared(encounter: Dictionary)
 signal encounter_status(encounter: Dictionary, remaining: int)
 signal reward_ready(reward: Dictionary)
+signal reward_preparation_failed(finale: bool, can_retry: bool)
 signal route_ready
 signal chapter_boss_ready(display_name: String)
 signal chapter_cleared(chapter: int)
 signal run_failed(reason: String)
 
-enum State { IDLE, INTRO, COMBAT, COLLECT, REWARD, ROUTE, RESOLVING_ROUTE, BOSS_READY, BOSS, CLEARED, FAILED }
+enum State { IDLE, INTRO, COMBAT, COLLECT, REWARD, ROUTE, RESOLVING_ROUTE, BOSS_READY, BOSS, CLEARED, FAILED, PREPARING_REWARD, REWARD_ERROR }
 const SUPPLY_COINS := 12
 const SUPPLY_HEAL := 20.0
 const RISK_COINS := 35
@@ -34,6 +35,8 @@ var collection_remaining := 0.0
 var defeated_boss_instance := 0
 var _finale_reward_pending := false
 var _finale_reward_completed := false
+var _retry_growth: BuildSystem
+var _retry_finale := false
 
 func configure_loop(value: int) -> bool:
 	if state!=State.IDLE or value<1 or value>LoopRules.MAX_LOOP: return false
@@ -96,6 +99,11 @@ func start_run(seed_value: int, target: PlayerBody, enemies: Node2D, projectiles
 func get_encounter() -> Dictionary:
 	return encounters[encounter_index].duplicate(true) if not encounters.is_empty() else {}
 
+func get_primary_targets() -> Array[Node]:
+	# This borrowed roster includes the Boss, never projectile hazards or another arena.
+	if not _birth_context_active(): return []
+	return active_enemies
+
 func get_attack_targets() -> Array[Node]:
 	# Clearance debt is not the weapon roster. Never query other viewport groups.
 	if not _birth_context_active(): return []
@@ -136,13 +144,8 @@ func _process(delta: float) -> void:
 	if state == State.COLLECT:
 		collection_remaining = maxf(0, collection_remaining - maxf(delta, 0))
 		collection_window_changed.emit(collection_remaining, COLLECTION_WINDOW_SECONDS)
-		if collection_remaining == 0:
-			if not growth.prepare_settlement(encounter_index + 1):
-				_fail("遭遇奖励无法准备")
-				return
-			reward_transaction = int(growth.get_settlement_state().transaction)
-			state = State.REWARD
-			reward_ready.emit(growth.get_settlement_state())
+		if collection_remaining == 0 and state == State.COLLECT:
+			_prepare_reward(false)
 	elif not active_portals.is_empty():
 		_process_portal_attack(maxf(delta, 0))
 	elif state == State.COMBAT:
@@ -156,6 +159,57 @@ func _handle_combat_entities_cleared() -> void:
 	state = State.COLLECT
 	collection_remaining = COLLECTION_WINDOW_SECONDS
 	collection_window_started.emit(get_encounter(), COLLECTION_WINDOW_SECONDS)
+
+func _can_prepare_reward(finale: bool) -> bool:
+	# A different open or already consumed transaction belongs to its owner.
+	# Never close it, change the wave or reset its free/paid flags for a retry.
+	if not is_instance_valid(growth) or growth.is_queued_for_deletion() or growth.player != player:
+		return false
+	var previous_wave := encounter_index + int(finale)
+	return (
+		growth.settlement_closed and growth.settlement_wave == previous_wave
+		and growth.settlement_generation == maxi(0, reward_transaction)
+		and (previous_wave == 0 or growth.settlement_reward_claimed)
+		and (not finale or (growth.is_chapter_run() and previous_wave in [2, 3]))
+	)
+
+func _prepare_reward(finale: bool) -> bool:
+	if not active:
+		return false
+	if state == State.REWARD_ERROR:
+		if _retry_growth == null or finale != _retry_finale:
+			return false
+	elif state != (State.RESOLVING_ROUTE if finale else State.COLLECT) or (not finale and collection_remaining > 0):
+		return false
+	var allowed := _can_prepare_reward(finale) and (state != State.REWARD_ERROR or growth == _retry_growth)
+	_retry_growth = null
+	# Lock out synchronous settlement_changed callbacks until publication returns.
+	state = State.PREPARING_REWARD
+	var ready := false
+	if allowed:
+		ready = growth.prepare_chapter_finale(encounter_index + 1) if finale else growth.prepare_settlement(encounter_index + 1)
+	if state != State.PREPARING_REWARD:
+		return false
+	if not ready:
+		_retry_finale = finale
+		if allowed and _can_prepare_reward(finale):
+			_retry_growth = growth
+		state = State.REWARD_ERROR
+		reward_preparation_failed.emit(finale, _retry_growth != null)
+		return false
+	var reward := growth.get_settlement_state()
+	reward_transaction = int(reward.transaction)
+	_finale_reward_pending = finale
+	state = State.REWARD
+	reward_ready.emit(reward)
+	return true
+
+func retry_reward_preparation() -> bool:
+	# Resume at publication only. Supply healing, route coins and purchases
+	# have already been applied by the preceding confirmed decision.
+	if state != State.REWARD_ERROR or _retry_growth == null:
+		return false
+	return _prepare_reward(_retry_finale)
 
 func claim_reward(offer: Dictionary) -> bool:
 	return state == State.REWARD and growth.claim_free_offer(offer)
@@ -202,16 +256,7 @@ func choose_route(choice: StringName) -> bool:
 
 func _prepare_boss() -> void:
 	if growth.is_chapter_run() and not _finale_reward_completed:
-		# Close the synchronous notification/reentry boundary before publishing
-		# a new transaction. Risk's previous REWARD is not the new finale.
-		state = State.RESOLVING_ROUTE
-		if not growth.prepare_chapter_finale(encounter_index + 1):
-			_fail("首领前整备奖励无法准备")
-			return
-		reward_transaction = int(growth.get_settlement_state().transaction)
-		_finale_reward_pending = true
-		state = State.REWARD
-		reward_ready.emit(growth.get_settlement_state())
+		_prepare_reward(true)
 		return
 	state = State.BOSS_READY
 	chapter_boss_ready.emit(_boss_label())
@@ -282,6 +327,9 @@ func _spawn_interval() -> float:
 func _chapter_number() -> int: return 0
 func _build_encounters() -> Array[Dictionary]: return []
 func _encounter_kinds(_encounter: Dictionary) -> Array[int]: return []
+func get_boss_briefing() -> String:
+	return _boss_label()
+
 func _boss_label() -> String: return ""
 func _boss_position() -> Vector2: return Vector2.ZERO
 func _boss_available() -> bool: return false

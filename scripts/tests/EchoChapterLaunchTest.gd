@@ -37,7 +37,9 @@ func run() -> void:
 			chapter.director._process(0.25)
 			if not chapter.director.get_active_enemies().is_empty(): break
 		check(chapter.map.echo_field.active and not chapter.director.get_active_enemies().is_empty(),"Back fixture lacks actual live fifth combat")
-		chapter._toggle_pause(); chapter.ui.return_button.pressed.emit(); await process_frame; await process_frame
+		chapter._toggle_pause(); chapter.ui.return_button.pressed.emit()
+		check(chapter.ui.confirm_button.is_visible_in_tree() and not chapter.leaving, "living battle should require confirmation")
+		chapter.ui.confirm_button.pressed.emit(); await process_frame; await process_frame
 		main = current_scene
 		check(main.get_script()==Main and main._can_start_campaign_chapter(5) and not main._can_start_campaign_chapter(6),"Back loses fifth or exposes still-locked sixth")
 		check(FileAccess.get_sha256(path)==before and not main.campaign_progress.has_cleared(5),"Back fabricated clear or rewrote progress")

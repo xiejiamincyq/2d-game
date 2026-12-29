@@ -72,8 +72,13 @@ func _apply_tick() -> void:
 	targets.append_array(TerrainDamage.collect_in_circle(self,global_position,radius))
 	# Area receivers do not emit body_exited. Release their slots from the same
 	# real-world overlap snapshot, without changing the three-source limit.
-	for body in registered_bodies.duplicate():
-		if not targets.has(body): _release_body(body)
+	# A destroyed plate may already be freed. Check it *before* using typed
+	# Array.has or passing it to a Node parameter. Remove stale entries by index.
+	for index in range(registered_bodies.size() - 1, -1, -1):
+		if not is_instance_valid(registered_bodies[index]):
+			registered_bodies.remove_at(index)
+		elif not targets.has(registered_bodies[index]):
+			_release_body(registered_bodies[index])
 	var seen: Dictionary={}
 	for body in targets:
 		if not is_instance_valid(body) or body.is_queued_for_deletion() or seen.has(body.get_instance_id()): continue
@@ -115,7 +120,8 @@ func _release_body(body: Node) -> void:
 
 func _release_all_bodies() -> void:
 	for body in registered_bodies.duplicate():
-		_release_body(body)
+		if is_instance_valid(body):
+			_release_body(body)
 	registered_bodies.clear()
 
 func get_resolved_damage() -> float:

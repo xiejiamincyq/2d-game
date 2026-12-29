@@ -34,6 +34,8 @@ func _ready() -> void:
 	audio.set_bgm_volume(initial_bgm_volume)
 	audio.set_bgm_muted(initial_bgm_muted)
 	ui.start_requested.connect(_start_primary_campaign)
+	ui.start_screen.recheck_requested.connect(_recheck_storage)
+	ui.start_screen.recovery_requested.connect(_recover_journey)
 	ui.chapter_requested.connect(_start_campaign_chapter)
 	ui.quit_requested.connect(_request_close)
 	ui.bgm_volume_changed.connect(audio.set_bgm_volume)
@@ -48,14 +50,44 @@ func _load_campaign_menu() -> void:
 		path = "user://five_minute_overdrive_campaign_test_v1.json"
 	campaign_session = CampaignSessionScript.new(path, journey_store_path)
 	campaign_storage_ok = campaign_session.load()
-	var notice: String = "" if campaign_storage_ok else campaign_session.failure_message
-	if campaign_storage_ok:
-		campaign_progress = campaign_session.progress
-	# Content readiness and permanent unlock are independent. Planned regions
-	# cannot launch merely because an earlier Boss unlocked their progress gate.
-	ui.start_screen.set_campaign(campaign_progress, CAMPAIGN_READY_CHAPTERS, notice)
-	if campaign_storage_ok:
-		ui.start_screen.set_journey(campaign_session.journey.get_entry(), campaign_session.journey.get_build(), campaign_session.has_pending_clear())
+	_present_session()
+
+func _present_session() -> void:
+	var menu: Control = ui.start_screen
+	if not campaign_storage_ok:
+		campaign_progress = CampaignProgressScript.new()
+		menu.set_campaign(campaign_progress, CAMPAIGN_READY_CHAPTERS, campaign_session.failure_message)
+		menu.set_recovery_options(campaign_session.get_recovery_options())
+		return
+	campaign_progress = campaign_session.progress
+	menu.set_campaign(campaign_progress, CAMPAIGN_READY_CHAPTERS)
+	var build: Dictionary = campaign_session.journey.get_build()
+	var pending: bool = campaign_session.has_pending_clear()
+	var fresh: bool = not pending and not campaign_progress.has_cleared(1) and build.coins == 0 and build.inherited_counts.is_empty()
+	menu.set_journey(campaign_session.journey.get_entry(), build, pending, fresh)
+
+func _can_review_storage() -> bool:
+	return not closing and not restarting and not campaign_storage_ok and campaign_session != null and ui.start_screen.page == ui.start_screen.Page.RECOVERY
+
+func _recheck_storage() -> void:
+	if not _can_review_storage():
+		return
+	_load_campaign_menu()
+	var menu: Control = ui.start_screen
+	menu.show_page(menu.Page.COVER if campaign_storage_ok else menu.Page.RECOVERY)
+
+func _recover_journey(id: String) -> void:
+	if not _can_review_storage():
+		return
+	var menu: Control = ui.start_screen
+	if not campaign_session.confirm_recovery(id):
+		# Never apply a stale preview. The player must request a fresh read.
+		menu.set_campaign(campaign_progress, CAMPAIGN_READY_CHAPTERS, campaign_session.failure_message)
+		menu.show_page(menu.Page.RECOVERY)
+		return
+	campaign_storage_ok = true
+	_present_session()
+	menu.show_page(menu.Page.COVER)
 
 func _start_primary_campaign() -> void:
 	# Recompute from live progress. UI copies, labels and disabled flags are not authority.

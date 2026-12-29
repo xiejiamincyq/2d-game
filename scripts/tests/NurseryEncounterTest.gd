@@ -82,7 +82,7 @@ func _clear_combat(fixture: Dictionary) -> void:
 
 func _run() -> void:
 	var path := "res://scripts/systems/NurseryEncounterDirector.gd"
-	check(FileAccess.file_exists(path), "first chapter encounter director absent")
+	check(ResourceLoader.exists(path, "Script") and load(path) is Script, "first chapter encounter director absent")
 	if failures > 0:
 		quit(1)
 		return

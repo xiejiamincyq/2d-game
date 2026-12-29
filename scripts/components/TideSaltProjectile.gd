@@ -2,6 +2,7 @@ extends "res://scripts/components/VineSeedProjectile.gd"
 ## Reuses continuous circle flight/source exclusion, not seed art or stats.
 func _init() -> void:
 	super._init()
+	damage_source = &"tide_salt"
 	radius = 6
 	damage = 18
 	lifetime = 1.4

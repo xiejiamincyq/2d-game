@@ -67,6 +67,23 @@ $gameplayTests = @(
     "CampaignJourneyPendingClearTest",
     "CampaignJourneyStoreTest",
     "CampaignJourneyStoreRetryTest",
+    "CampaignJourneyRecoveryTest",
+    "CampaignRecoveryMenuTest",
+    "CampaignCloseFailureTest",
+    "CampaignBossCloseTest",
+    "CampaignFieldGuideTest",
+    "CampaignOfferSeedTest",
+    "CampaignSettlementExhaustionTest",
+    "CampaignSettlementSlotsTest",
+    "ChapterDecisionTest",
+    "ChapterBriefingFlowTest",
+    "ChapterRewardRetryTest",
+    "ChapterBuildGuideTest",
+    "ChapterCombatFeedbackTest",
+    "ChapterDashReadabilityTest",
+    "AutoAttackTest",
+    "ChapterDamageRecapTest",
+    "ChapterBurnFlashTest",
     "CampaignSessionTest",
     "CampaignSessionRestartTest",
     "CampaignExitCheckpointRetryTest",
@@ -208,6 +225,7 @@ $gameplayTests = @(
     "FoundryEncounterRuntimeTest",
     "FoundryBossEncounterTest",
     "NurseryEncounterTest",
+    "NurseryReinforcementTest",
     "NurserySupplyPolicyTest",
     "NurserySupplyRuntimeTest",
     "NurseryClearanceProofTest",
@@ -385,6 +403,9 @@ $gameplayTests = @(
     "GameplayDescriptionsTest",
     "RateTest",
     "DashTest",
+    "PlayerCrowdedCornerTest_30Hz",
+    "PlayerCrowdedCornerTest_60Hz",
+    "PlayerCrowdedCornerTest_120Hz",
     "PlayerDashWallContactTest_30Hz",
     "PlayerDashWallContactTest_60Hz",
     "PlayerDashWallContactTest_120Hz",
@@ -415,6 +436,7 @@ $gameplayTests = @(
     "CombatStatusLayoutTest",
     "BossCameraFramingTest",
     "BossIndicatorOcclusionTest",
+    "BossEntranceIndicatorTest",
     "BossTentacleTest",
     "BossPatternTest",
     "BossDirectorTest",
@@ -490,6 +512,12 @@ foreach ($test in $tests) {
         $userArguments = "-- --ticks=$physicsHz"
         $frameBudget = 3000
     }
+    if ($test -in @("CampaignFieldGuideTest", "CampaignRecoveryMenuTest", "CampaignCloseFailureTest", "CampaignBossCloseTest", "CampaignSettlementSlotsTest", "CampaignSettlementExhaustionTest",
+                    "ChapterDecisionTest", "ChapterBriefingFlowTest", "ChapterCombatFeedbackTest", "NurseryReinforcementTest", "BossEntranceIndicatorTest", "ChapterBurnFlashTest", "ChapterRewardRetryTest", "ChapterBuildGuideTest")) {
+        $frameBudget = 3000
+        $fixedStepArguments = "--max-fps 120"
+    }
+    if ($test -in @("ChapterDashReadabilityTest", "AutoAttackTest")) { $frameBudget = 700; $fixedStepArguments = "--fixed-fps 60" }
     # Clock tests observe real portal/Boss warnings at 60 FPS.
     if ($test -eq "NurserySupplyRuntimeTest") { $frameBudget = 1800; $fixedStepArguments = "--max-fps 120" }
     if ($test -like "BossFairness*Test") { $frameBudget = 18000; $fixedStepArguments = "--max-fps 120" }
@@ -578,7 +606,7 @@ foreach ($test in $tests) {
         # This fixture waits the real Boss entrance, preserving its hit gate.
         $fixedStepArguments = "--max-fps 120"
     }
-    if ($test -match '^(PlayerDashWallContactTest|StealthTerrainTest|StealthRecoveryTest|StealthRecoverySideEffectTest|StealthRecoveryQueryTest|StealthRecoveryAccountingTest)_(30|60|120)Hz$') {
+    if ($test -match '^(PlayerCrowdedCornerTest|PlayerDashWallContactTest|StealthTerrainTest|StealthRecoveryTest|StealthRecoverySideEffectTest|StealthRecoveryQueryTest|StealthRecoveryAccountingTest)_(30|60|120)Hz$') {
         $scriptTest = $Matches[1]
         $physicsHz = $Matches[2]
         $fixedStepArguments = "--fixed-fps $physicsHz"

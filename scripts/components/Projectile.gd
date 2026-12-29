@@ -5,6 +5,7 @@ const Palette = preload("res://scripts/effects/FriendlyEffectPalette.gd")
 const HostilePalette = preload("res://scripts/effects/HostileEffectPalette.gd")
 
 const DamageTypes = preload("res://scripts/components/DamageTypes.gd")
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainSweep = preload("res://scripts/world/TerrainSweep.gd")
 
 var velocity: Vector2 = Vector2.ZERO
@@ -217,6 +218,8 @@ func _try_hit(node: Node) -> void:
 			return
 		if node.is_in_group(&"enemies"):
 			node.take_damage(resolved_damage, damage_source, velocity.normalized())
+		elif node.is_in_group(&"player"):
+			DamageRecap.deliver(node, resolved_damage, damage_source)
 		else:
 			node.take_damage(resolved_damage, damage_source)
 	_resolving_hit = false

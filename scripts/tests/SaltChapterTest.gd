@@ -22,7 +22,10 @@ func entrance(chapter: Node) -> void:
 		await process_frame
 	check(not chapter.ui.proceed_button.disabled,"entrance never enables start")
 func battle(chapter: Node,expected_bands: int) -> void:
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state==chapter.director.State.COMBAT and not paused,"actual UI cannot begin encounter")
 	check(chapter.map.tidal_field.active and chapter.map.tidal_field.get_children().filter(func(band): return band.enabled).size()==expected_bands,"wrong actual tide pressure")
 	chapter._toggle_pause()
@@ -70,8 +73,7 @@ func run() -> void:
 	check(chapter.director.route==&"risk" and chapter.director.encounter_index==2,"risk skips extra battle")
 	await battle(chapter,4)
 	check(Support.claim_chapter_finale(chapter),"risk must traverse real finale UI before Boss")
-	check(chapter.ui.flow_description.text.contains("空心环潮") and chapter.ui.flow_description.text.contains("侧钳") and chapter.ui.flow_description.text.contains("盐壳"),"prep missing actual attacks")
-	chapter.ui.proceed_button.pressed.emit()
+	check(chapter.ui.settlement_screen.next_hint.text.contains("空心环潮") and chapter.ui.settlement_screen.next_hint.text.contains("侧钳") and chapter.ui.settlement_screen.next_hint.text.contains("盐壳"),"prep missing actual attacks")
 	var boss = chapter.director.get_active_boss()
 	check(boss!=null and boss.get_script().resource_path=="res://scripts/actors/SaltTideBoss.gd" and boss.get_visual_node().skeleton.get_bone_count()==25 and chapter.ui.boss_health_bar.visible,"actual tide Boss/HUD absent")
 	check(not chapter.map.tidal_field.active and chapter.ui.wave_label.text.contains("潮壳"),"Boss retains encounter tide or wrong name")
@@ -104,8 +106,7 @@ func run() -> void:
 	await entrance(supply); await battle(supply,2); await battle(supply,2)
 	supply.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(supply),"supply must traverse real finale UI before Boss")
-	check(supply.director.route==&"supply" and supply.director.state==supply.director.State.BOSS_READY,"supply doesn't reach Boss after finale")
-	supply.ui.proceed_button.pressed.emit()
+	check(supply.director.route==&"supply" and supply.director.state==supply.director.State.BOSS,"supply doesn't reach Boss after finale")
 	var replay_boss = supply.director.get_active_boss()
 	for _frame in 360:
 		if replay_boss.entrance_resolved: break

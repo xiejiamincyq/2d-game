@@ -7,7 +7,10 @@ func check(ok: bool,label: String) -> void:
 	assertions += 1
 	if not ok: failures += 1; push_error("TEST FAIL: EchoChapterTest "+label)
 func battle(chapter: Node,expected_beats: int) -> void:
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state==chapter.director.State.COMBAT and not paused,"actual fifth UI battle")
 	check(chapter.map.echo_field.active and chapter.map.echo_field.get_children().filter(func(n): return n.enabled).size()==expected_beats,"actual beat pressure")
 	chapter._toggle_pause()
@@ -54,8 +57,7 @@ func run() -> void:
 	await entrance(chapter); await battle(chapter,2); await battle(chapter,2)
 	chapter.ui.risk_button.pressed.emit(); await battle(chapter,4)
 	check(Support.claim_chapter_finale(chapter),"risk must traverse real finale UI before Boss")
-	check(chapter.ui.flow_description.text.contains("钟槌") and chapter.ui.flow_description.text.contains("双坠") and chapter.ui.flow_description.text.contains("冠钟"),"actual three-action hint absent")
-	chapter.ui.proceed_button.pressed.emit()
+	check(chapter.ui.settlement_screen.next_hint.text.contains("钟槌") and chapter.ui.settlement_screen.next_hint.text.contains("双坠") and chapter.ui.settlement_screen.next_hint.text.contains("冠钟"),"actual three-action hint absent")
 	var boss = chapter.director.get_active_boss()
 	check(boss is ActualBoss and boss.get_visual_node().skeleton.get_bone_count()==26 and chapter.ui.boss_health_bar.visible and not chapter.map.echo_field.active,"actual Boss/HUD or cooled clock missing")
 	var before := FileAccess.get_sha256(path); boss.died.emit(boss,60,&"test")
@@ -84,8 +86,8 @@ func run() -> void:
 	await entrance(supply); await battle(supply,2); await battle(supply,2)
 	supply.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(supply),"supply must traverse real finale UI before Boss")
-	check(supply.director.route==&"supply" and supply.director.state==supply.director.State.BOSS_READY,"supply skips finale/adds encounter")
-	supply.ui.proceed_button.pressed.emit(); var replay_boss = supply.director.get_active_boss()
+	check(supply.director.route==&"supply" and supply.director.state==supply.director.State.BOSS,"supply skips finale/adds encounter")
+	var replay_boss = supply.director.get_active_boss()
 	for _frame in 360:
 		if replay_boss.entrance_resolved: break
 		await process_frame

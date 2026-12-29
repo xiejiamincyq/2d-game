@@ -34,8 +34,8 @@ func advance(delta: float) -> void:
 		view.sample_moving_shot("walk" if target.velocity.length_squared() > 1 else "idle", target.visual_elapsed, 0.16 - shot_remaining)
 	else:
 		view.sample_clip("walk" if target.velocity.length_squared() > 1 else "idle", target.visual_elapsed)
-	if not (target.get_global_mouse_position() - target.global_position).is_zero_approx():
-		view.aim_hand_at(target.get_global_mouse_position())
+	if target.weapon_aim_point.is_finite():
+		view.aim_hand_at(target.weapon_aim_point)
 
 func sync_attributes() -> void:
 	view.position = Vector2(0, target.entrance_visual_offset)

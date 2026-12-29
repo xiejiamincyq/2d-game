@@ -30,7 +30,7 @@ func prepare_progress(path: String) -> bool:
 	var prerequisite := Progress.new()
 	return not FileAccess.file_exists(path) and prerequisite.record_boss_defeat(1) and prerequisite.record_boss_defeat(2) and prerequisite.record_boss_defeat(3) and Store.new(path).save_progress(prerequisite)
 func proof_scope() -> String:
-	return "Actual Main -> Archive in GPU SubViewport; ordinary engine UI/pointer/movement/fire/dash -> real Boss clear/save/unlock5. Isolated prerequisites1,2,3 prepared before run. No actor stats/direct damage/in-run reward writes. Not OS desktop input, human playtest, performance or six-chapter acceptance."
+	return "Actual Main -> Archive in GPU SubViewport; ordinary engine UI, movement, dash and automatic nearest-enemy fire -> real Boss clear/save/unlock5. Isolated prerequisites1,2,3 prepared before run. No actor stats/direct damage/in-run reward writes. Not OS desktop input, human playtest, performance or six-chapter acceptance."
 func _click(button: Button) -> void:
 	var chapter = actual_scene()
 	if chapter.has_method("_chapter_number") and chapter._chapter_number()==4 and button==chapter.ui.supply_button and selected_route==&"risk": button = chapter.ui.risk_button

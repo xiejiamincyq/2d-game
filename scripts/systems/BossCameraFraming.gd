@@ -117,18 +117,25 @@ func step_framing(delta: float) -> void:
 		camera.force_update_scroll()
 		projected_player = camera.get_viewport().canvas_transform * player_rect
 	both_fit = safe_screen_rect.encloses(projected_player)
-	if not boss_active:
+	# During entrance only the edge cue follows the Boss. Camera takeover
+	# still requires entrance_resolved, so the player keeps ordinary framing.
+	if not _has_visible_boss():
 		ui.boss_direction_indicator.hide()
 	else:
 		var projected_boss: Rect2 = boss.get_visual_node().get_global_transform_with_canvas() * boss.get_visual_rect()
-		both_fit = both_fit and safe_screen_rect.encloses(projected_boss)
-		if both_fit:
+		var projected_fit := both_fit and safe_screen_rect.encloses(projected_boss)
+		if boss_active:
+			both_fit = projected_fit
+		if projected_fit:
 			ui.boss_direction_indicator.hide()
 		else:
 			ui.boss_direction_indicator.show_direction(safe_screen_rect, projected_boss.get_center(), projected_boss)
 
+func _has_visible_boss() -> bool:
+	return is_instance_valid(boss) and not boss.is_queued_for_deletion() and boss.visible and is_instance_valid(boss.health) and boss.health.current_health > 0.0
+
 func _has_active_boss() -> bool:
-	return is_instance_valid(boss) and not boss.is_queued_for_deletion() and boss.visible and boss.entrance_resolved and boss.health.current_health > 0.0
+	return _has_visible_boss() and boss.entrance_resolved
 
 func _safe_band(viewport_size: Vector2) -> Rect2:
 	var top := 0.0

@@ -40,7 +40,7 @@ func _resolve_player_hit(actor: CharacterBody2D,target: Node2D) -> void:
 	var blocker := actor.get_world_2d().direct_space_state.intersect_ray(ray)
 	if not blocker.is_empty() and blocker.collider!=target: return
 	did_hit = true
-	target.take_damage(actor.contact_damage)
+	DamageRecap.deliver(target, actor.contact_damage, &"echo_ring")
 func draw_warning(canvas: Node2D,actor: Node2D) -> void:
 	if not is_ring_visible(): return
 	var center := actor.to_local(origin)

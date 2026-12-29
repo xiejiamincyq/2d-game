@@ -5,6 +5,7 @@ const Journey=preload("res://scripts/systems/CampaignJourney.gd")
 const Journal=preload("res://scripts/systems/CampaignJourneyStore.gd")
 var checks:=0
 var failures:=0
+var problems: Array[String] = []
 var output:=""
 var captures: Array[Dictionary]=[]
 var observations: Array[Dictionary]=[]
@@ -12,7 +13,10 @@ var view: SubViewport
 
 func check(ok: bool,label: String) -> void:
 	checks+=1
-	if not ok: failures+=1; push_error("TEST FAIL: VerifyEndlessPackedViews "+label)
+	if not ok:
+		failures += 1
+		problems.append(label)
+		push_error("TEST FAIL: VerifyEndlessPackedViews "+label)
 func _initialize() -> void: call_deferred("run")
 func release() -> void:
 	for action in ["move_left","move_right","move_up","move_down","fire","dash_melee"]: Input.action_release(action)
@@ -43,7 +47,9 @@ func capture(name: String) -> void:
 	captures.append({"file":path,"sha256":FileAccess.get_sha256(path),"width":pixels.get_width(),"height":pixels.get_height()})
 func run() -> void:
 	var args:=OS.get_cmdline_user_args()
-	check(args.size()==2 and args[0].is_absolute_path(),"explicit fresh evidence directory and PCK SHA required")
+	var pack := OS.get_environment("VERIFY_JOURNEY_PCK")
+	check(args.size()==2 and args[0].is_absolute_path() and args[1].length()==64,"explicit fresh evidence directory and PCK SHA required")
+	check(not pack.is_empty() and args.size()==2 and FileAccess.get_sha256(pack)==args[1], "expected PCK before views")
 	check(DisplayServer.get_name()!="headless" and not ResourceLoader.exists("res://scripts/art/VerifyEndlessPackedViews.gd") and not ResourceLoader.exists("res://scripts/tests/fixtures/LegacyWaveMain.gd"),"GPU and actual isolated PCK required")
 	if failures: quit(1); return
 	output=args[0].replace("\\","/").simplify_path().trim_suffix("/")+"/"
@@ -62,15 +68,32 @@ func run() -> void:
 		await probe_chapter(chapter_number)
 		if failures: break
 	check(before==save_hashes(),"actual default campaign/snapshot/journey primary, backup and tmp changed")
-	var report:={"passed":failures==0,"checks":checks,"pck_sha256":args[1],"captures":captures,"observations":observations,
-		"adapter":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_current_rendering_driver_name(),
-		"default_saves_before":before,"default_saves_after":save_hashes(),
-		"scope":"Actual compiled PCK, six controlled Loop2 prerequisite journals, actual chapter UI and ordinary movement/aim/fire with natural AI clocks. No post-spawn position, HP, damage or attack-clock writes. NOT six victories, natural predecessor chain, human/OS input, performance or isolated-alpha proof. Actors are retired only after capture."}
+	check(FileAccess.get_sha256(pack)==args[1], "same PCK after views")
+	check(observations.size() == 6 and captures.size() == 42, "six live and 36 introductory captures")
 	var file:=FileAccess.open(output+"report.json",FileAccess.WRITE)
 	check(file!=null,"write bounded package-view report")
-	if file!=null: file.store_string(JSON.stringify(report,"\t")); file.close()
+	var report:={"passed":failures==0,"checks":checks,"pck_sha256":args[1],"captures":captures,"observations":observations,
+		"failures":problems,"driver_sha256":FileAccess.get_sha256(get_script().resource_path),"pck_hash_checked_in_driver":true,
+		"adapter":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_current_rendering_driver_name(),
+		"default_saves_before":before,"default_saves_after":save_hashes(),
+		"scope":"Actual compiled PCK, six controlled Loop2 prerequisite journals, actual chapter UI and ordinary movement with automatic nearest-enemy fire with natural AI clocks. No post-spawn position, HP, damage or attack-clock writes. NOT six victories, natural predecessor chain, human/OS input, performance or isolated-alpha proof. Actors are retired only after capture."}
+	if file!=null:
+		file.store_string(JSON.stringify(report,"\t"))
+		file.flush()
+		if file.get_error()!=OK: check(false,"report flush")
+		file.close()
 	if failures==0: print("TEST PASS: VerifyEndlessPackedViews %d"%checks)
 	quit(1 if failures else 0)
+func check_intro(chapter: Node, extent: Vector2i, panel: Control) -> void:
+	var visible_area := Rect2(Vector2.ZERO, Vector2(extent))
+	var box := panel.get_global_rect()
+	check(visible_area.encloses(box), "introduction within viewport " + str(extent))
+	var last := box.position.y
+	for item: Control in [chapter.ui.flow_title, chapter.ui.flow_description, chapter.ui.proceed_button, chapter.ui.details_button, chapter.ui.return_button]:
+		var region := item.get_global_rect()
+		check(item.is_visible_in_tree() and box.encloses(region) and region.position.y >= last and region.size.y >= item.get_minimum_size().y, "readable introduction item " + str(item.name))
+		last = region.end.y
+
 func probe_chapter(number: int) -> void:
 	release(); paused=false
 	var path:="user://endless_pck_gpu_%d_%d_c%d.json"%[OS.get_process_id(),Time.get_ticks_usec(),number]
@@ -86,7 +109,21 @@ func probe_chapter(number: int) -> void:
 	var deadline:=Time.get_ticks_msec()+8000
 	while chapter.ui.proceed_button.disabled and Time.get_ticks_msec()<deadline: await process_frame
 	check(chapter.run_loop==2 and chapter.player.health.max_health==90+number*10 and chapter.player.shield==20,"packed controlled Loop2 actual chapter base stats")
-	await capture("c%d_intro"%number)
+	var intro: Control = chapter.ui.flow_panel
+	var brief: String = chapter.ui.flow_description.text
+	check(chapter.ui.proceed_button.has_focus() and chapter.ui.details_button.visible and not brief.contains("种子"), "short introduction, first focus")
+	for extent in [Vector2i(960,540), Vector2i(1920,1080), Vector2i(1280,720)]:
+		view.size = extent
+		chapter.ui.apply_viewport_size(extent)
+		var suffix := "" if extent.x==1280 else "_%d" % extent.x
+		await capture("c%d_intro"%number + suffix)
+		check_intro(chapter, extent, intro)
+		await click(chapter.ui.details_button)
+		await capture("c%d_details"%number + suffix)
+		check_intro(chapter, extent, intro)
+		check(chapter.ui.flow_description.text.contains("521") and chapter.ui.flow_description.text.contains("本轮"), "revealed precise details")
+		await click(chapter.ui.details_button)
+		check(chapter.ui.flow_description.text==brief and paused, "restored short briefing without entering combat")
 	await click(chapter.ui.proceed_button)
 	# The real spawn guard requires a neutral PHYSICS observation, not merely
 	# releasing/repressing actions within one script callback. Never clear it
@@ -98,7 +135,10 @@ func probe_chapter(number: int) -> void:
 	check(not chapter.player.spawn_input_guard_active,"real neutral physics releases spawn input guard "+str(number))
 	var moves:=0
 	var shots:=[0]
-	chapter.player.fired.connect(func(_shot): shots[0]+=1)
+	chapter.player.fired.connect(func(_shot):
+		shots[0]+=1
+		check(not Input.is_action_pressed("fire") and is_instance_valid(chapter.player.primary_target), "shot without a live auto target or with fire input")
+	)
 	var peak:=0
 	var live_captured:=false
 	for step in 600:
@@ -112,16 +152,10 @@ func probe_chapter(number: int) -> void:
 			if chapter.map.layout.is_position_walkable(position+candidate*24,chapter.player.get_body_radius()) and chapter.map.layout.is_position_walkable(position+candidate*48,chapter.player.get_body_radius()): direction=candidate; break
 		for axis in [["move_right",direction.x],["move_left",-direction.x],["move_down",direction.y],["move_up",-direction.y]]:
 			if axis[1]>0: Input.action_press(axis[0],axis[1])
-		var aim:=position+Vector2.RIGHT*300
-		var nearest:=INF
 		var marked:=false
 		var actors: Array=chapter.director.get_active_enemies()
 		for actor in actors:
-			var distance: float=position.distance_squared_to(actor.global_position)
-			if distance<nearest: nearest=distance; aim=actor.global_position
 			marked=marked or actor.should_show_attack_marker()
-		pointer((view.get_canvas_transform()*aim).clamp(Vector2.ONE,Vector2(view.size)-Vector2.ONE))
-		Input.action_press("fire")
 		await physics_frame; await process_frame
 		moves+=1 if chapter.player.global_position.distance_to(position)>0.01 else 0
 		peak=maxi(peak,actors.size())
@@ -129,7 +163,8 @@ func probe_chapter(number: int) -> void:
 			await capture("c%d_live"%number); live_captured=true
 		release()
 	if not live_captured: await capture("c%d_live"%number)
-	check(moves>20 and shots[0]>5 and peak>=4,"ordinary packed movement/fire/population observed "+str(number))
+	check(moves>20 and shots[0]>5 and peak>=4,"packed movement/automatic fire/population observed "+str(number))
+	check(chapter.find_children("*","AimReticle",true,false).is_empty() and chapter.find_children("*","DroneLockReticle",true,false).is_empty(),"a combat crosshair remains")
 	observations.append({"chapter":number,"loop":chapter.run_loop,"controlled_prerequisites":true,"spawn_guard_before_neutral":guard_before,"spawn_guard_after_neutral":chapter.player.spawn_input_guard_active,"moves":moves,"shots":shots[0],"enemy_peak":peak,"final_health":chapter.player.health.current_health,"state":chapter.director.State.keys()[chapter.director.state]})
 	# Controlled cancellation after evidence; never make a death/victory claim.
 	chapter.director._fail("封装视图检查结束")

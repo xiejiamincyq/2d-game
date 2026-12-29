@@ -3,6 +3,7 @@ extends Node2D
 signal phase_changed(phase: int)
 signal reinforcements_requested(count: int)
 signal combat_cue(cue: StringName)
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const Seed = preload("res://scripts/components/VineSeedProjectile.gd")
 const ENTRANCE_SECONDS := 1.4
 const TRANSITION_SECONDS := 0.65
@@ -234,7 +235,7 @@ func _resolve_hit(root_time: float = -1.0,only_root: int = -1) -> void:
 	if not boss.get_world_2d().direct_space_state.intersect_ray(ray).is_empty(): return
 	if target_player.has_method("take_damage"):
 		hit_delivered = true
-		target_player.take_damage(54.0 if action==&"lash" else 60.0)
+		DamageRecap.deliver(target_player, 54.0 if action == &"lash" else 60.0, &"vine_lash" if action == &"lash" else &"vine_roots")
 
 func _release_seeds() -> void:
 	if target_hidden or state==State.DEATH or not is_instance_valid(projectile_parent): return

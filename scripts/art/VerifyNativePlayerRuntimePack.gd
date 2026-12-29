@@ -47,16 +47,16 @@ func _run() -> void:
 	actor.fired.connect(func(shot: Node) -> void: observed.append(shot))
 	var start: Vector2 = actor.position
 	Input.action_press("move_right")
-	Input.action_press("fire")
 	for frame in 15:
 		await process_frame
 	Input.action_release("move_right")
-	Input.action_release("fire")
-	check(actor.position.distance_to(start) > 0.01 and not observed.is_empty(), "ordinary pack movement/fire failed")
+	check(actor.position.distance_to(start) > 0.01 and not observed.is_empty(), "ordinary pack movement/automatic fire failed")
 	check(view.clip in ["shoot", "walk", "idle", "hit"] and view.modulate.a == 1, "native pack motion/opacity failed")
 	check(view.get_muzzle_position().is_finite() and is_equal_approx(actor.get_body_radius(), 16.9), "pack muzzle/collision contract changed")
 	chapter._toggle_pause()
 	chapter.ui.return_button.pressed.emit()
+	check(chapter.ui.confirm_button.is_visible_in_tree() and not chapter.leaving, "in-progress return lacks confirmation")
+	chapter.ui.confirm_button.pressed.emit()
 	await process_frame
 	await process_frame
 	var returned = current_scene

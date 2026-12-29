@@ -1,4 +1,5 @@
 extends RefCounted
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainAttack=preload("res://scripts/components/TerrainAttackDamage.gd")
 ## Locked world-space line; skeletal animation never owns damage or physics.
 enum Stage { IDLE, WARNING, ACTIVE, RECOVERY }
@@ -73,7 +74,7 @@ func _resolve_player_hit(actor: CharacterBody2D,target: Node2D) -> void:
 	var wall := space.intersect_ray(ray)
 	if not wall.is_empty() and wall.collider!=target: return
 	did_hit = true
-	target.take_damage(actor.contact_damage)
+	DamageRecap.deliver(target, actor.contact_damage, &"space_cut")
 func draw_line_cut(canvas: Node2D,actor: Node2D) -> void:
 	if stage!=Stage.ACTIVE or not line_resolved or origin.distance_to(line_end)<=10: return
 	var start := actor.to_local(origin+direction*10)

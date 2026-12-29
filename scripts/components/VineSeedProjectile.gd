@@ -9,6 +9,7 @@ func ignore_source(actor: CollisionObject2D) -> void:
 	sweep_query.exclude = excluded
 func _init() -> void:
 	super._init()
+	damage_source = &"vine_seed"
 	radius = 6
 	damage = 18
 	lifetime = 2.0

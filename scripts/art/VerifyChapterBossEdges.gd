@@ -123,12 +123,11 @@ func run_fixture(number: int, size: Vector2i) -> void:
 		if not await controlled_encounter(chapter): return
 	if not await press(chapter.ui.supply_button): return
 	if not check(Support.claim_chapter_finale(chapter), label + " actual finale reward transaction failed"): return
-	if not check(chapter.director.state == chapter.director.State.BOSS_READY, label + " finale did not expose real Boss gate"): return
+	if not check(chapter.director.state == chapter.director.State.BOSS, label + " finale did not open the Boss battle"): return
 	var bounds: Rect2 = chapter.map.layout.world_bounds
 	var player_at := edge_pose(chapter, EDGES[4], chapter.player.get_body_radius())
 	if not check(player_at.is_finite(), label + " no clear controlled corner position"): return
 	chapter.player.global_position = player_at
-	if not await press(chapter.ui.proceed_button): return
 	var boss: Node = chapter.director.get_active_boss()
 	if not check(is_instance_valid(boss) and chapter.director.state == chapter.director.State.BOSS and chapter.framing.boss == boss, label + " actual Boss spawn/framing binding failed"): return
 	if not check(not boss.entrance_resolved, label + " entrance capture missed actual entrance"): return
@@ -185,7 +184,7 @@ func run_fixture(number: int, size: Vector2i) -> void:
 	fixtures.append({"chapter": number, "viewport": xy(Vector2(size)), "prerequisite_fixture": prerequisite.to_state(), "campaign_file": campaign_path.trim_prefix("res://"), "saved_state": saved.to_state(), "saved_sha256": saved_sha, "used_controlled_damage": true, "used_controlled_poses": true, "used_button_signals_not_pointer": true})
 
 func controlled_encounter(chapter: Node) -> bool:
-	if not await press(chapter.ui.proceed_button): return false
+	if chapter.director.encounter_index == 0 and not await press(chapter.ui.proceed_button): return false
 	if not check(chapter.director.state == chapter.director.State.COMBAT, "actual encounter UI did not start combat"): return false
 	chapter.director.set_process(false)
 	chapter.player.set_physics_process(false)

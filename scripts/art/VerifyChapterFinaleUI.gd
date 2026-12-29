@@ -18,12 +18,14 @@ func _capture(label: String) -> void:
 	captures.append({"file":path.trim_prefix("res://"),"sha256":FileAccess.get_sha256(path),"size":[view.size.x,view.size.y],"state":label})
 
 func _click(screen: Control, button: Button) -> void:
-	screen.chapter_scroll.ensure_control_visible(button)
+	if screen.chapter_scroll.is_ancestor_of(button):
+		screen.chapter_scroll.ensure_control_visible(button)
 	await process_frame
 	await process_frame
 	var rectangle := button.get_global_rect()
 	check(Rect2(Vector2.ZERO,Vector2(view.size)).encloses(rectangle), "pointer target exceeds actual viewport")
-	check(screen.chapter_scroll.get_global_rect().encloses(rectangle), "pointer target clipped by scroll viewport")
+	var holder: Control = screen.chapter_scroll if screen.chapter_scroll.is_ancestor_of(button) else screen.panel
+	check(holder.get_global_rect().encloses(rectangle), "pointer target clipped by its visible container")
 	var point := rectangle.get_center()
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
@@ -57,6 +59,8 @@ func _run() -> void:
 		view.notify_mouse_entered()
 		var chapter: Node = _fixture()
 		if chapter == null: view.free(); quit(1); return
+		chapter.player.advance_entrance(chapter.player.get_entrance_duration() + 0.01)
+		check(not chapter.player.is_entrance_active(), "actual entrance gate never unlocked")
 		await _clear_encounter(chapter)
 		await _clear_encounter(chapter)
 		chapter.ui.supply_button.pressed.emit()
@@ -65,14 +69,14 @@ func _run() -> void:
 		check(Rect2(Vector2.ZERO,Vector2(extent)).encloses(screen.panel.get_global_rect()), "actual final reward panel exceeds viewport")
 		await _capture("unclaimed")
 		screen.close_button.grab_focus()
-		screen.chapter_scroll.ensure_control_visible(screen.close_button)
+		check(screen.next_hint.is_visible_in_tree() and screen.next_hint.text.contains("藤鞭"), "pinned warning absent")
 		await _capture("scroll-bottom")
 		await _click(screen,screen.offer_buttons[0])
 		check(chapter.growth.get_settlement_state().reward_claimed and chapter.player.active_build_evolutions.has("orbital_storm"), "engine pointer failed to claim actual evolution")
 		await _capture("claimed")
 		await _click(screen,screen.close_button)
-		check(chapter.director.state == chapter.director.State.BOSS_READY and not screen.visible, "engine pointer failed to complete finale")
-		await _capture("boss-ready")
+		check(chapter.director.state == chapter.director.State.BOSS and not chapter.ui.flow_root.visible and chapter.director.get_active_boss() != null and not screen.visible, "engine pointer failed to complete finale")
+		await _capture("boss-entrance")
 		await _dispose(chapter)
 		view.free()
 		await process_frame

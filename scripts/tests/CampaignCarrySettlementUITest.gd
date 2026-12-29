@@ -43,7 +43,9 @@ func run() -> void:
 		check(observed.choice == "", "placeholder submitted as a reward")
 		ui.carry_selector.select(2)
 		ui.carry_selector.item_selected.emit(2)
-		check(ui.carry_hint.text.contains("解锁地刺"), "selected card not explained")
+		check(ui.confirm_description.is_visible_in_tree() and ui.confirm_description.text.contains("解锁地刺"), "selected card not explained")
+		check(observed.choice == "" and ui.cancel_button.has_focus(), "preview must wait for confirmation")
+		ui.confirm_button.pressed.emit()
 		check(observed.choice == "mine", "selected stable card ID not emitted")
 		observed.choice = ""
 		ui.call("present_chapter_clear", chapter, choices, 57, true)

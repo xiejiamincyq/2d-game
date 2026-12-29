@@ -27,14 +27,14 @@ func guard_checks() -> void:
 	check(chapter.director.state==chapter.director.State.COMBAT,"handshake changed combat state")
 	var before: Vector2=chapter.player.position
 	await prepare_layout_capture(chapter)
-	_inject_mouse(build_view,build_view.get_canvas_transform()*(before+Vector2(200,0)))
 	Input.action_press("move_right")
-	Input.action_press("fire")
-	for frame in 12:
+	for frame in 300:
+		if frame >= 12 and actual_shots > 0: break
+		if frame == 12: Input.action_release("move_right")
 		await physics_frame
 		await process_frame
 	_release()
-	check(chapter.player.position.distance_to(before)>5 and actual_shots>0,"ordinary movement/fire still blocked after handshake")
+	check(chapter.player.position.distance_to(before)>5 and actual_shots>0 and not Input.is_action_pressed("fire"),"movement/automatic fire blocked after handshake")
 	check(not FileAccess.file_exists(owned),"handshake test fabricated Boss save")
 	paused=false
 	Support.stop_audio(chapter.audio)

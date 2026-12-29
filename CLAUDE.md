@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**废土清剿协议 (Wasteland Protocol)** — a Windows-desktop 2D action roguelite built with **Godot 4.7 stable**. A run is six normal waves plus a final Boss battle (~5 minutes): portals burst enemies into the arena, kill streaks charge a 2.8 s overdrive burst, and wave rewards plus coins drive a settlement card shop. The art direction is the locked "clean chibi bio-farm" style; runtime visuals come from curated chibi PNG atlases in `assets/art` plus procedural effects, with imported audio tracks and synthesized SFX. The main scene is `scenes/Main.tscn`.
+**废土清剿协议 (Wasteland Protocol)** is a Windows 2D action roguelite built with **Godot 4.7 stable**. Six regions form a repeating journey. Each region includes two encounters, a supply or risk decision, a final preparation shop and a Boss. Death resets the local build. Journey coins and confirmed ordinary ability ranks carry over. Actors use native 2D skeletons with procedural feedback. The main scene is `scenes/Main.tscn`.
 
 Game design, plans, and most docs are written in **Chinese**. Code identifiers, signal names, and comments are in English.
 
@@ -49,32 +49,24 @@ When adding a Godot suite, register it in `$gameplayTests` or `$artTests` in `sc
 
 ## High-Level Architecture
 
-Everything is driven from `scripts/Main.gd` (a `Node2D` that builds the world at runtime — there is almost nothing in `Main.tscn`). Main owns:
-
-- A state machine `RunState { START, WAVE_INTRO, PLAYING, BOSS_INTRO, WAVE_CLEAR, SETTLEMENT, PAUSED, RESULT }` with a whitelist of legal transitions (`_transition_to`). **`get_tree().paused = ...` may only appear in `Main.gd`** — the pre-push `prepush.ps1` check enforces this. Every state except `START` and `PLAYING` pauses the tree; gameplay nodes run as `PROCESS_MODE_PAUSABLE`, while `Main`, `GameUI`, `UpgradeSystem`, and `AudioManager` run as `PROCESS_MODE_ALWAYS`.
-- Four paused containers under `World`: `Enemies`, `Projectiles`, `Portals`, `Pickups`. Everything spawned into the run goes into one of these so pause is uniform.
-- Signals flowing one direction: gameplay objects emit signals (`Enemy.died`, `Player.fired`, `UpgradeSystem.choices_ready`, …); `Main` and `GameUI` subscribe and react. Gameplay nodes do not call into UI.
-
-Key systems and their responsibilities:
-
-- `scripts/systems/WaveDirector.gd` — owns the six-wave table plus the final Boss phase, the `SpawnPortal` burst queue, the `active_enemies` registry, and victory detection. It emits a single kill fact per death and defers drop spawning to `Main`. Other systems should consume `get_active_enemies()` instead of scanning the `"enemies"` group.
-- `scripts/systems/UpgradeSystem.gd` — the progression and economy hub: wave rewards, coins (`add_coins`/`spend_coins`), the settlement card shop (`prepare_settlement`, `claim_free_offer`, `purchase_settlement_offer`), upgrade application, and snapshot state round-tripping. Settlement offers and upgrade choices are transactional; forged or duplicate requests are rejected.
-- `scripts/systems/RunSnapshotStore.gd` — versioned atomic run snapshots for the continue flow; corrupt or unknown-version saves fall back safely to a new game.
+- `scripts/Main.gd` opens the tent, loads the campaign session and launches chapters through `scripts/campaign/ChapterSceneRegistry.gd`.
+- `scripts/campaign/ChapterRun.gd` handles a chapter, combat feedback, UI, checkpoints and scene exits. Only Main and ChapterRun own production tree pause writes. See `scripts/tests/check_pause_ownership.ps1`.
+- `scripts/systems/ChapterEncounterDirector.gd` owns encounter, pickup, shop, route and Boss transitions. Region directors implement the chapter-specific encounters. Chapter definitions and scene references live in `scripts/campaign/ChapterRunDefinitions.gd`.
+- `scripts/systems/UpgradeSystem.gd` owns upgrade choices, family levels, coins, evolution eligibility and settlement transactions. Offers are seeded per encounter and family. Keep free selection, paid purchases and inheritance distinct.
+- `scripts/systems/CampaignSession.gd`, `CampaignJourney.gd` and `CampaignJourneyStore.gd` handle journey rules, pending rewards, file conflicts and explicit recovery. Use isolated paths for tests. Never silently replace an unreadable profile or import a temporary file as the live save.
 - `scripts/systems/CombatFeedback.gd` (with `scripts/effects/CombatVfx.gd` and `CameraEffects.gd`) — bounded combat feedback: VFX, camera impact, and merged hit-stop requests capped at 35 ms per rolling 100 ms window.
 - `scripts/systems/AudioManager.gd` — synthesizes one-shots via `AudioStreamGenerator` on a fixed pool of 16 voices plus one laser-loop player; imported tracks (e.g. the industrial BGM) are separate stream players. Tests must run with `--audio-driver Dummy` so Windows audio handles cannot outlive a headless suite.
 - `scripts/components/DamageTypes.gd` — the canonical `StringName` constants for damage sources. Anything that deals damage should pass one of these; anything that reacts to damage should key off them.
 - `scripts/components/HealthComponent.gd` — atomic health/shield bookkeeping, `can_accept_damage()`, and the post-hit invulnerability window used by `Player.take_damage`. Refused hits must not refresh invulnerability.
 - `scripts/actors/Player.gd` — movement, primary fire (multi-line, inertial projectiles, grenades), dash sweep damage, drones with turning laser rays, arc pulse, spike traps, burn stacking, stealth, and the overdrive window. Dash melee sweeps are geometric (`_distance_to_segment`), not physics collision.
-- `scripts/actors/OverseerBoss.gd` + `scripts/components/BossAttackDirector.gd`/`TentacleAttack.gd`/`BossProjectilePattern.gd` — the final Boss: staged entrance, health bar contract, tentacle strikes, and aimed-fan projectile patterns.
-- `scripts/actors/Enemy.gd` — enemy kinds with kind-specific movement and attack windups, speed tiers, stealth interactions, and wave scaling applied in `setup()`.
-- `scripts/world/ArenaLayout.gd`/`ArenaObstacle.gd` — the seeded obstacle arena with a shared navigation flow field and versioned layout compatibility.
-- `scripts/ui/GameUI.gd` — instantiates HUD, settlement/shop, pause, and result screens from `scenes/ui/*.tscn` and re-exposes a compatibility surface used by `Main` and tests. UI is a `CanvasLayer` at layer 20 and always-process so it stays interactive while the tree is paused.
+- `scripts/actors/Enemy.gd`, `scripts/campaign/RegionalEnemyFactory.gd` and the regional Boss scripts implement enemy behavior and damage. Preserve terrain contact and attack timing in runtime tests.
+- `scripts/ui/GameUI.gd` and `ChapterRunUI.gd` compose the HUD and menus. The chapter UI keeps navigation active during pauses. Test both focus order and visible text after layout.
 
 ## Plan Status
 
-The "five-minute overdrive" plan (`tasks/plan.md`, `tasks/todo.md`) is implemented and merged to `master`; the run structure is six normal waves plus the final Boss. Four manual playtest sign-offs remain open in `tasks/todo.md` (Checkpoints G and H). `docs/release/2026-08-30-release-readiness.md` is the release source of truth: asset license review, Phase 19/20 and Boss playtest sign-off, and minimum-hardware validation still block release.
+The active source line is documented in `README.md`, `docs/journey-20261213.md` and `docs/release/current-readiness.md`. August wave plans describe historical builds. Human playthroughs, minimum hardware and publication decisions have independent acceptance criteria.
 
-High-conflict files when running parallel worktrees: `Player.gd`, `Enemy.gd`, `Main.gd`, `WaveDirector.gd`, `UpgradeSystem.gd`, `run_tests.ps1`.
+High-conflict files include Player, ChapterRun, ChapterRunUI, UpgradeSystem, the journey scripts and the strict runner. Keep parallel working copies isolated.
 
 ## Working Agreements (from `AGENTS.md`)
 
@@ -84,4 +76,4 @@ High-conflict files when running parallel worktrees: `Player.gd`, `Enemy.gd`, `M
 
 ## Performance Baseline
 
-`docs/performance/wave-8-baseline.md` records the historical accepted ceiling; the current gates live in `PerformanceTest` (250 endgame-strength enemies, five portal bursts at 30/60/120 Hz, Boss projectile/VFX recycling, fixed audio voices) as documented in `docs/testing.md`. Do not add object pooling or a spatial index without a fresh profiler capture showing a real spike.
+Read `docs/performance/campaign-endless-profile-contract-v1.md` for real-clock sampling. Keep other Godot loads idle during measurements. Fixed-step input runs verify mechanics only. Older wave stress fixtures remain regression coverage.

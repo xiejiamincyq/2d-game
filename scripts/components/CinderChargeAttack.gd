@@ -1,4 +1,5 @@
 extends RefCounted
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainAttack=preload("res://scripts/components/TerrainAttackDamage.gd")
 ## Ordinary ram-runner only. Motion uses each phase's actual subinterval;
 ## visual clips cannot deal damage, steer, teleport, or advance this clock.
@@ -104,7 +105,7 @@ func _resolve_player_hit(actor: CharacterBody2D, target: Node2D, start: Vector2,
 	if not blocker.is_empty() and blocker.collider != target:
 		return
 	did_hit = true
-	target.take_damage(actor.contact_damage)
+	DamageRecap.deliver(target, actor.contact_damage, &"cinder_charge")
 
 func get_attack_strokes(actor: Node2D) -> Array[PackedVector2Array]:
 	if stage != Stage.ACTIVE:

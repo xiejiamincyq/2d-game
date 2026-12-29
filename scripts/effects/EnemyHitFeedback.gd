@@ -3,6 +3,7 @@ extends Node2D
 # AB: a compact comic core with sparse, directional slash ticks. One live
 # impact per actor; sustained damage cannot pile up nodes or opaque bursts.
 const Palette = preload("res://scripts/effects/FriendlyEffectPalette.gd")
+const Damage = preload("res://scripts/components/DamageTypes.gd")
 const OUTLINE := Color("123b3b")
 const MIN_INTERVAL := 0.065
 var life := 0.0
@@ -11,6 +12,13 @@ var cooldown := 0.0
 var anchor := Vector2.ZERO
 var direction := Vector2.RIGHT
 var radius := 7.0
+
+# The last damage tick arrives after BurnStatus has removed its last stack.
+# Keep impact effects and recoil independent from the full-body shader.
+static func body_flash_duration(source: StringName, burning: bool) -> float:
+	if burning or source == Damage.BURN or source == Damage.SILENT_BURN:
+		return 0.0
+	return 0.08
 
 func _ready() -> void:
 	z_index = 1

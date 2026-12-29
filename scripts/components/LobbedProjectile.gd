@@ -1,5 +1,6 @@
 extends Node2D
 class_name LobbedProjectile
+const DamageRecap = preload("res://scripts/components/PlayerDamageRecap.gd")
 const TerrainQuery=preload("res://scripts/components/TerrainDamageQuery.gd")
 
 const WARNING_COLOR := Color("f27a4b")
@@ -89,7 +90,7 @@ func _explode() -> void:
 		if not _live(): queue_free(); return
 	if is_instance_valid(target_player) and target_player.global_position.distance_to(target_position) <= splash_radius:
 		if target_player.has_method("take_damage"):
-			target_player.take_damage(damage)
+			DamageRecap.deliver(target_player, damage, &"lobbed")
 	queue_free()
 
 func _live() -> bool: return is_inside_tree() and not is_queued_for_deletion()

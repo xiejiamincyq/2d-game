@@ -50,20 +50,13 @@ func after_ordinary_clear(chapter: Node, report: Dictionary) -> bool:
 		if fresh.director.state!=fresh.director.State.COMBAT: break
 		combat_steps+=1
 		var threats: Array[Vector2] = []
-		var nearest := INF
-		var aim: Vector2 = fresh.player.position+Vector2(300,0)
 		for enemy in fresh.director.get_active_enemies():
 			if not is_instance_valid(enemy) or enemy.health.current_health<=0: continue
 			threats.append(enemy.global_position)
-			var distance: float = fresh.player.position.distance_squared_to(enemy.global_position)
-			if distance<nearest: nearest=distance; aim=enemy.global_position
 		var motion := pilot_motion(fresh,policy,step,threats,null,INF)
 		var direction: Vector2 = motion.direction
 		for axis in [["move_left",-direction.x],["move_right",direction.x],["move_up",-direction.y],["move_down",direction.y]]:
 			if axis[1]>0: Input.action_press(axis[0],axis[1])
-		var view := fresh.get_viewport()
-		_inject_mouse(view,(view.get_canvas_transform()*aim_world_point(fresh,aim)).clamp(Vector2.ONE,view.get_visible_rect().size-Vector2.ONE))
-		Input.action_press("fire")
 		if motion.dash: Input.action_press("dash_melee")
 		var before: Vector2 = fresh.player.position
 		await physics_frame

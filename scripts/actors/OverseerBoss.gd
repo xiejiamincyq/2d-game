@@ -156,7 +156,7 @@ func _physics_process(delta: float) -> void:
 	_update_entrance_reveal()
 	if flash_timer > 0.0:
 		flash_timer = maxf(0.0, flash_timer - delta)
-		boss_flash_material.set_shader_parameter("flash_amount", HIT_FLASH_AMOUNT if flash_timer > 0.0 else 0.0)
+		_update_hit_flash()
 		queue_redraw()
 	if attack_director != null and attack_director.is_movement_locked():
 		velocity = Vector2.ZERO
@@ -254,7 +254,15 @@ func apply_burn_stack(
 	slow_fraction: float = 0.0,
 	damage_source: StringName = DamageTypes.BURN
 ) -> bool:
-	return burn_status.apply_stack(base_attack, duration, slow_fraction, damage_source)
+	var added: bool = burn_status.apply_stack(base_attack, duration, slow_fraction, damage_source)
+	if flash_timer > 0.0 and get_burn_stack_count() > 0:
+		flash_timer = 0.0
+		_update_hit_flash()
+	return added
+
+func _update_hit_flash() -> void:
+	if boss_flash_material != null:
+		boss_flash_material.set_shader_parameter("flash_amount", HIT_FLASH_AMOUNT if flash_timer > 0.0 else 0.0)
 
 func get_burn_stack_count() -> int:
 	return burn_status.get_stack_count()
@@ -284,9 +292,8 @@ func take_damage(
 	var actual_damage := maxf(0.0, health_before - float(health.current_health))
 	if is_instance_valid(hit_feedback):
 		hit_feedback.request_hit(hit_direction, body_radius, actual_damage)
-	flash_timer = 0.08
-	if boss_flash_material != null:
-		boss_flash_material.set_shader_parameter("flash_amount", HIT_FLASH_AMOUNT)
+	flash_timer = HitFeedbackScript.body_flash_duration(resolved_source, get_burn_stack_count() > 0)
+	_update_hit_flash()
 	if not killed and boss_visual != null:
 		boss_motion.notify_hit()
 		boss_motion.update(self, 0.0)

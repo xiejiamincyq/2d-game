@@ -66,7 +66,7 @@ func _run() -> void:
 	player._sync_drone_visuals()
 	await process_frame
 	await process_frame
-	check(not is_instance_valid(drone) and player.drone_lasers.is_empty() and player.drone_reticles.is_empty(),"removal leaks companion/beam/reticle")
+	check(not is_instance_valid(drone) and player.drone_lasers.is_empty() and fixture.find_children("*", "DroneLockReticle", true, false).is_empty(),"removal leaks companion/beam/reticle")
 	fixture.free()
 	await process_frame
 	if failures==0: print("TEST PASS: NativeDroneIntegrationTest %d"%assertions)

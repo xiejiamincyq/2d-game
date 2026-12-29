@@ -20,7 +20,11 @@ func _initialize() -> void:
 		return
 	if not _assert_true(ui.hud.wave_label.text == "遭遇 -- / --", "HUD invented a count or retained retired mode wording before receiving director state"):
 		return
-	var aim_reticle := ui.get("aim_reticle") as Control
+	if not _assert_true(not ui.has_method("set_aim_reticle_visible") and ui.find_children("*", "AimReticle", true, false).is_empty(), "product UI contains a crosshair"):
+		return
+	var historical := preload("res://scripts/tests/fixtures/LegacyGameUI.gd").new()
+	root.add_child(historical)
+	var aim_reticle := historical.aim_reticle
 	if not _assert_true(
 		aim_reticle != null
 		and aim_reticle.mouse_filter == Control.MOUSE_FILTER_IGNORE
@@ -33,10 +37,10 @@ func _initialize() -> void:
 	aim_reticle.call("set_screen_position", Vector2(320.0, 180.0))
 	if not _assert_true(aim_reticle.get_rect().get_center().distance_to(Vector2(320.0, 180.0)) <= 0.01, "aim reticle was not centered on the mouse position"):
 		return
-	ui.set_aim_reticle_visible(true)
+	historical.set_aim_reticle_visible(true)
 	if not _assert_true(aim_reticle.visible, "aim reticle did not become visible for gameplay"):
 		return
-	ui.set_aim_reticle_visible(false)
+	historical.set_aim_reticle_visible(false)
 	if not _assert_true(not aim_reticle.visible, "aim reticle remained visible over a modal screen"):
 		return
 	if not _assert_true(not aim_reticle.is_processing(), "hidden reticle kept polling mouse input"):
@@ -45,6 +49,7 @@ func _initialize() -> void:
 		aim_reticle.call("set_screen_position", point)
 		if not _assert_true(aim_reticle.get_rect().get_center().distance_to(point) <= 0.01, "compact reticle changed the aim point at %s" % point):
 			return
+	historical.free()
 	if not _assert_true(ui.get("settlement_screen") != null and ui.get("pause_screen") != null and ui.get("result_screen") != null, "GameUI did not instantiate focused modal screens"):
 		return
 	var pause_restart_button := ui.pause_screen.get("restart_button") as Button

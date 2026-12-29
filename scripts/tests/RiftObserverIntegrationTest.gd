@@ -47,6 +47,11 @@ func run() -> void:
 	boss.set_physics_process(false); body_at = boss.global_transform
 	boss._update_visual_facing(boss.global_position+Vector2(-100,0))
 	check(view.get_node("Facing").scale.x==-1 and boss.rotation==0 and boss.get_visual_rect().is_equal_approx(view.get_node("Facing").transform*view.body_rect),"mirrored native skin or camera bounds drift")
+	check(boss.get_burn_stack_count() == 1, "burn ended prematurely during pause")
+	boss.take_damage(1)
+	check(view.player.current_animation == "hit" and is_zero_approx(boss.boss_flash_material.get_shader_parameter("flash_amount")), "burning Boss lost recoil or flashed white")
+	boss._update_burn(2.0)
+	check(boss.get_burn_stack_count() == 0 and is_zero_approx(boss.boss_flash_material.get_shader_parameter("flash_amount")), "last burn tick flashed white")
 	boss.take_damage(1)
 	check(view.player.current_animation=="hit" and view.get_node("Facing/Skin").material==boss.boss_flash_material and float(boss.boss_flash_material.get_shader_parameter("flash_amount"))==boss.HIT_FLASH_AMOUNT,"real hit recoil/skin-only flash absent")
 	boss.velocity = Vector2.ZERO; boss._update_boss_motion(0.3)

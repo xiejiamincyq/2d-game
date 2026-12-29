@@ -79,14 +79,16 @@ func run() -> void:
 		check(notifications[0] == 0, "unchanged charge still invalidates label theme")
 		ui.show_boss_health(null, "裂隙观测者", 10800)
 		ui.set_overdrive(true, 3.2)
+		ui.set_combo(12)
 		ui.set_overdrive_charge(100, true)
+		check(ui.hud.overdrive_detail.is_visible_in_tree() and ui.hud.overdrive_detail.text.contains("3.2s") and ui.hud.overdrive_detail.text.contains("无敌") and ui.combo_panel.is_visible_in_tree() and ui.combo_label.text.contains("x12"), "combo and boost must stay visible together")
 		ui.show_toast("激光协同强化")
 		ui.hud.toast_tween.kill()
 		await settle()
 		var occupied: Array[Rect2] = []
 		for control: Control in [ui.hud.grid, ui.boss_health_bar, ui.hud.combo_panel, ui.hud.toast_overlay, ui.hud.overdrive_panel]:
 			var rect := control.get_global_rect()
-			check(Rect2(Vector2.ZERO, Vector2(dimensions)).encloses(rect), "status outside viewport")
+			check(Rect2(Vector2.ZERO, Vector2(dimensions)).encloses(rect), "status %s outside viewport %s: %s" % [control.name, dimensions, rect])
 			for previous in occupied:
 				check(not previous.intersects(rect), "chapter status overlap")
 			occupied.append(rect)

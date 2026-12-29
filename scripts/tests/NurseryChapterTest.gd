@@ -24,7 +24,10 @@ func _fixture(scene: PackedScene, path: String) -> Node:
 	return chapter
 
 func _battle(chapter: Node) -> void:
-	chapter.ui.proceed_button.pressed.emit()
+	if chapter.director.encounter_index == 0:
+		chapter.ui.proceed_button.pressed.emit()
+	else:
+		check(not chapter.ui.flow_root.visible and chapter.director.state == chapter.director.State.COMBAT, "next encounter needs a second confirmation")
 	check(chapter.director.state == chapter.director.State.COMBAT and not paused, "UI did not start actual combat")
 	# Real actors/health/transactions, accelerated fixture damage and spawn clocks;
 	# this test is NOT ordinary-input gameplay or visual acceptance.
@@ -75,14 +78,13 @@ func _run() -> void:
 		await process_frame
 	check(not chapter.ui.proceed_button.disabled, "natural entrance never enabled chapter UI")
 	await _battle(chapter)
-	check(chapter.director.encounter_index == 1 and chapter.ui.flow_panel.visible, "reward UI failed to prepare next encounter")
+	check(chapter.director.encounter_index == 1 and chapter.director.state == chapter.director.State.COMBAT and not chapter.ui.flow_root.visible, "reward UI failed to prepare next encounter")
 	await _battle(chapter)
 	check(chapter.ui.supply_button.visible and chapter.ui.risk_button.visible, "actual route choices absent")
 	chapter.ui.supply_button.pressed.emit()
 	check(Support.claim_chapter_finale(chapter), "supply must pass real finale UI before Boss")
-	check(chapter.director.route == &"supply" and chapter.ui.proceed_button.visible, "UI route did not reach Boss prep")
-	check(chapter.ui.flow_description.text.contains("藤鞭") and chapter.ui.flow_description.text.contains("根刺") and chapter.ui.flow_description.text.contains("种雨") and not chapter.ui.flow_description.text.contains("旧机制"), "Boss preparation does not explain actual new attacks")
-	chapter.ui.proceed_button.pressed.emit()
+	check(chapter.director.route == &"supply" and chapter.director.state == chapter.director.State.BOSS and not chapter.ui.flow_root.visible, "UI route did not reach Boss prep")
+	check(chapter.ui.settlement_screen.next_hint.text.contains("藤鞭") and chapter.ui.settlement_screen.next_hint.text.contains("根刺") and chapter.ui.settlement_screen.next_hint.text.contains("种雨") and not chapter.ui.settlement_screen.next_hint.text.contains("旧机制"), "Boss preparation does not explain actual new attacks")
 	var boss = chapter.director.get_active_boss()
 	check(boss != null and chapter.ui.boss_health_bar.visible, "UI did not spawn/show actual Boss")
 	check(boss.get("native_visual")!=null and boss.boss_visual==null and boss.get_visual_node().skeleton.get_bone_count()==22,"chapter UI bypasses actual native VineGuard")

@@ -45,12 +45,24 @@ def fixture(stage=6):
                    before_state=before, saved_state=saved, saved_sha256="b" * 64, source_bank=bank,
                    choice="damage", earned_counts={"damage": 1}, next_entry=dict(loop=stage // 6 + 1, chapter=stage % 6 + 1))
     report = dict(valid=True, chapter=chapter, assertions=100, moves=600, shots=200,
+                  auto_attack=dict(nearest_shots=200, boss_shots=30, shots_with_fire_input=0),
                   prerequisite_fixture=[], samples=[dict(state="CLEARED", kills=31, coins=37)], endless=endless)
     marker = ["Nursery", "Foundry", "Salt", "Archive", "Echo", "Rift"][chapter - 1]
     return [report, stage, 0, f"TEST PASS: Verify{marker}ChapterFlow 100\n", saved, "b" * 64, bank]
 
 
 class EndlessReportTest(unittest.TestCase):
+    def test_requires_real_nearest_and_boss_shots_without_manual_fire(self):
+        args = fixture()
+        self.assertEqual(validate(*args), [])
+        for field, value in [("nearest_shots", 199), ("boss_shots", 0), ("boss_shots", 201),
+                             ("shots_with_fire_input", 1), ("shots_with_fire_input", False)]:
+            changed = copy.deepcopy(args)
+            changed[0]["auto_attack"][field] = value
+            self.assertTrue(validate(*changed), field)
+        del args[0]["auto_attack"]
+        self.assertTrue(validate(*args))
+
     def test_raw_profile_exact_slow_frame_recomputation(self):
         self.assertEqual(validate_profile(profile_fixture()), [])
         actual_callback_gap = profile_fixture()

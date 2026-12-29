@@ -40,6 +40,8 @@ func _run() -> void:
 	check(observed, "no natural spitter spawn observed")
 	chapter._toggle_pause()
 	chapter.ui.return_button.pressed.emit()
+	check(chapter.ui.confirm_button.is_visible_in_tree() and not chapter.leaving, "in-progress return lacks confirmation")
+	chapter.ui.confirm_button.pressed.emit()
 	await process_frame
 	await process_frame
 	var returned = current_scene

@@ -11,6 +11,8 @@ var campaign_path: String
 var journey_path: String
 var journal: RefCounted
 var _ready := false
+var _recovery_options: Array[Dictionary] = []
+var _legacy_files: Dictionary = {}
 
 func _init(path := LegacyStore.DEFAULT_PATH, journal_path := "") -> void:
 	campaign_path = path
@@ -18,6 +20,9 @@ func _init(path := LegacyStore.DEFAULT_PATH, journal_path := "") -> void:
 
 func load() -> bool:
 	_ready = false
+	journal = null
+	_recovery_options.clear()
+	_legacy_files = Journal.file_hashes(campaign_path)
 	failure_message = ""
 	var legacy := Progress.new()
 	var legacy_status: int = LegacyStore.new(campaign_path).load_progress(legacy)
@@ -27,8 +32,19 @@ func load() -> bool:
 	var candidate := Journey.new()
 	var candidate_journal := Journal.new(journey_path)
 	var status: int = candidate_journal.load_journey(candidate)
-	if status not in [Journal.LoadResult.MISSING, Journal.LoadResult.LOADED]:
-		failure_message = "旅程存档异常或版本不兼容：原文件与备份保留，未开始游戏。"
+	var option := candidate_journal.recovery_source()
+	if status not in [Journal.LoadResult.MISSING, Journal.LoadResult.LOADED] and option.is_empty():
+		match status:
+			Journal.LoadResult.UNSUPPORTED_VERSION:
+				failure_message = "存档版本不兼容，请使用对应版本打开。所有原文件均已保留。"
+			Journal.LoadResult.BUSY:
+				failure_message = "写入锁异常。请关闭所有游戏窗口，备份存档目录后将 .lock 改名并重新检查。"
+			Journal.LoadResult.CONFLICT:
+				failure_message = "旅程文件正被使用或进度冲突。请关闭其他游戏窗口后重新检查。"
+			Journal.LoadResult.IO_ERROR:
+				failure_message = "旅程文件无法读取或过大。请检查存档目录和权限后重试。"
+			_:
+				failure_message = "没有可验证的主档或备份。已保留所有文件，未采用临时文件。"
 		return false
 	var old_stage: int = legacy.to_state().cleared_chapters.size()
 	var state := candidate.to_state()
@@ -37,14 +53,41 @@ func load() -> bool:
 		if not candidate.restore_state(state):
 			failure_message = "旧章节进度与待领取奖励冲突：原文件保留，请先处理存档。"
 			return false
+	if not option.is_empty():
+		if _legacy_files.is_empty() or Journal.file_hashes(campaign_path) != _legacy_files:
+			failure_message = "旧章节文件已变化或无法读取。请重新检查存档。"
+			return false
+		var entry := candidate.get_entry()
+		option.label = "恢复备份" if option.id == "backup" else "保留主档"
+		option.loop = entry.loop
+		option.chapter = entry.chapter
+		option.coins = candidate.get_build().coins
+		option.pending = not candidate.get_pending_clear().is_empty()
+		_recovery_options.append(option)
+		journal = candidate_journal
+		failure_message = "主档缺失或损坏，可恢复上次备份。" if option.id == "backup" else "主档有效，发现异常备份或遗留临时文件。"
+		if status == Journal.LoadResult.BUSY:
+			failure_message = "检测到写入标记。请关闭其他游戏窗口后再确认。"
+		return false
 	journey = candidate
 	journal = candidate_journal
 	_ready = true
 	_sync_progress()
 	return true
 
+func get_recovery_options() -> Array[Dictionary]:
+	return _recovery_options.duplicate(true)
+
+func confirm_recovery(id: String) -> bool:
+	if _ready or _recovery_options.is_empty() or _recovery_options[0].id != id:
+		return false
+	if Journal.file_hashes(campaign_path) != _legacy_files or not journal.confirm_recovery(id):
+		failure_message = "存档已变化、正在使用或无法写入。原件保留，请重新检查后重试。"
+		return false
+	return self.load()
+
 func has_pending_clear() -> bool:
-	return not journey.get_pending_clear().is_empty()
+	return _ready and not journey.get_pending_clear().is_empty()
 
 func loop_for_chapter(chapter: int) -> int:
 	if not _ready or not progress.is_unlocked(chapter):
@@ -82,7 +125,7 @@ func _candidate() -> RefCounted:
 
 func _save(candidate: RefCounted) -> bool:
 	if not journal.save_journey(candidate):
-		failure_message = "旅程保存失败：未覆盖异常/冲突文件，未发出虚假继承奖励。"
+		failure_message = "旅程保存失败。请关闭其他游戏窗口，检查磁盘空间和写入权限后重试。"
 		return false
 	journey = candidate
 	failure_message = ""

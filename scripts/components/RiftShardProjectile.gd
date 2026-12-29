@@ -9,6 +9,7 @@ func _init() -> void:
 	radius = 4
 	lifetime = 1.15
 	target_group = &"player"
+	damage_source = &"rift_shard"
 	tint = Color("b5acc0")
 func _ready() -> void:
 	super._ready()
