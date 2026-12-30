@@ -4,7 +4,7 @@ Godot 4.7 / Windows / B1 像素动作肉鸽。当前玩法是 **六关为一轮�
 
 ## 当前版本
 
-**B1-Journey.2** 位于 `codex/b1-journey`。首次克隆请[指定六章分支](docs/journey-b1.md#首次获取项目)，仓库默认的 `master` 仍为旧波次版。窗口标题和主菜单会显示版本。选「六区档案」可查每种敌人提供的超载能量，选「继承手册」可看三系技能树。`codex/b1-pixel-art` 与 `codex/overdrive-charge` 也保留波次玩法。
+**B1-Journey.2** 位于 GitHub 默认分支 `codex/b1-journey`。[首次克隆](docs/journey-b1.md#首次获取项目)会直接检出六章版，已有克隆的当前分支不会自动切换。窗口标题和主菜单会显示版本。选「六区档案」可查每种敌人提供的超载能量，选「继承手册」可看三系技能树。`master`、`codex/b1-pixel-art` 和 `codex/overdrive-charge` 保留旧波次玩法。
 
 开始修改前核对工作树与远端分支，运行 `pwsh -NoProfile -File scripts/tests/check_journey_baseline.ps1`。六章版战斗从 `scripts/campaign/ChapterRun.gd` 进入。详见[开发基线、旧版差异与本地安装](docs/journey-b1.md)。
 

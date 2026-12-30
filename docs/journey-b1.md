@@ -2,14 +2,29 @@
 
 ## 首次获取项目
 
-2026 年 12 月 30 日核对远端时，默认分支仍是旧波次版 `master`。首次下载请明确指定六章分支。以下命令在准备存放项目的父目录运行，目标文件夹需尚未创建。
+GitHub 默认分支为 `codex/b1-journey`，普通克隆会直接检出六章版。在准备存放项目的父目录运行以下命令，目标文件夹需尚未创建。
 
 ```powershell
 $ssh = 'core.sshCommand=C:/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=15'
-git -c $ssh clone --branch codex/b1-journey git@github.com:xiejiamincyq/2d-game.git Wasteland-B1
+git -c $ssh clone git@github.com:xiejiamincyq/2d-game.git Wasteland-B1
+git -C Wasteland-B1 status -sb
+git -C Wasteland-B1 symbolic-ref --short refs/remotes/origin/HEAD
 ```
 
-已有项目无需重新下载。先在现有项目根目录查看 `git status -sb` 和 `git worktree list`。找到 `codex/b1-journey` 所在工作树后，在那里核对 `git rev-parse HEAD` 和 `git -c $ssh ls-remote --exit-code --heads origin refs/heads/codex/b1-journey`。使用同一个 PowerShell 会话中的 `$ssh` 设置。看到不同提交时先确认本地是否有尚未合入的工作，保留未提交更改。
+当前分支应为 `codex/b1-journey`，最后一条命令应输出 `origin/codex/b1-journey`。
+
+### 已有克隆
+
+更改 GitHub 默认分支不会切换已有工作树的当前分支。若本地 `origin/HEAD` 仍指向旧版，在项目根目录使用上面的 `$ssh` 设置更新远端跟踪引用。以下命令保留本地分支和未提交的改动。
+
+```powershell
+git -c $ssh fetch --no-tags origin refs/heads/codex/b1-journey:refs/remotes/origin/codex/b1-journey
+git -c $ssh remote set-head origin --auto
+git status -sb
+git worktree list
+```
+
+在 `codex/b1-journey` 所在的工作树中核对 `git rev-parse HEAD` 和 `git rev-parse origin/codex/b1-journey`。两者不同时，先检查各自尚未合入的提交。`master` 保留旧波次版的历史。
 
 ## 如何辨认当前版本
 
